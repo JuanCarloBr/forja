@@ -374,6 +374,8 @@ body:not(.in-workout):has(#activebar:not([hidden])) #toast-root { bottom: calc(v
 
 /* deslizar a série para a esquerda: aparece "Remover" */
 .swipe { position: relative; overflow: hidden; margin-bottom: 2px; border-radius: 10px; }
+/* corta só na horizontal (para o deslizar); o troféu de recorde, que fica um pouco acima da linha, não é cortado */
+@supports (overflow: clip) { .swipe { overflow: visible; overflow-x: clip; } }
 .swipe .setrow { touch-action: pan-y; }
 .swipe-del { position: absolute; top: 0; right: 0; bottom: 0; width: 92px; display: none; align-items: center; justify-content: center; gap: 5px;
   background: #ef4444; color: #fff; font-weight: 600; font-size: 13.5px; border-radius: 0 10px 10px 0; }
