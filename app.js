@@ -262,7 +262,9 @@ const ICON = {
   trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
   edit: '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
-  left: '<path d="m15 18-6-6 6-6"/>', right: '<path d="m9 18 6-6-6-6"/>'
+  left: '<path d="m15 18-6-6 6-6"/>', right: '<path d="m9 18 6-6-6-6"/>',
+  up: '<path d="m6 15 6-6 6 6"/>',
+  flame: '<path d="M12 21c-3.9 0-7-2.8-7-6.6 0-2.6 1.4-4.5 3-6.1.3 1.6 1 2.7 2.1 3.3C10 8 11.4 5.2 14 3c.4 3 1.6 4.6 3 6.2 1.3 1.5 2 3 2 5.2C19 18.2 15.9 21 12 21z"/>'
 };
 const icon = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
 
@@ -312,52 +314,46 @@ function streakWeeks() {
   return n;
 }
 
+// Linha do histórico: nome e dia à esquerda, duração e volume à direita, exercícios numa linha.
 function workoutCard(w) {
-  const lines = w.exercises.slice(0, 4).map(e =>
-    `<li><span class="muted">${e.sets.filter(s => s.done).length} ×</span> ${esc(EX(e.exId).name)}</li>`).join('');
-  const more = w.exercises.length > 4 ? `<li class="muted">e mais ${w.exercises.length - 4} exercício(s)</li>` : '';
+  const names = w.exercises.map(e => EX(e.exId).name);
+  const shown = names.slice(0, 3).join(', ') + (names.length > 3 ? ` e mais ${names.length - 3}` : '');
   const prs = wPrCount(w);
-  return `<button class="card wcard" data-a="workoutDetail" data-id="${esc(w.id)}">
-    <div class="wcard-head"><b>${esc(w.name)}</b><small class="muted">${fmtDate(w.start)}</small></div>
-    <div class="stats3">
-      <div><small>Duração</small><b>${fmtDur(w.end - w.start)}</b></div>
-      <div><small>Volume</small><b>${fmtVol(wVolume(w))}</b></div>
-      <div><small>Recordes</small><b>${prs ? '🏆 ' + prs : '—'}</b></div>
-    </div>
-    <ul class="exlist">${lines}${more}</ul>
+  return `<button class="wrow" data-a="workoutDetail" data-id="${esc(w.id)}">
+    <span class="wrow-main"><b>${esc(w.name)}</b><span class="muted">${fmtDate(w.start)}</span></span>
+    <span class="wrow-num num"><b>${fmtVol(wVolume(w))}</b><span class="muted">${fmtDur(w.end - w.start)}</span></span>
+    <span class="wrow-ex muted clamp1">${esc(shown)}</span>
+    ${prs ? `<span class="wrow-pr">${icon('trophy')}${prs} ${prs === 1 ? 'recorde' : 'recordes'}</span>` : ''}
   </button>`;
 }
 
 function viewHome() {
   const ws = sortedWorkouts();
-  const st = weekStats();
-  const streak = streakWeeks();
-  const head = `<header class="head"><div class="brand"><span class="logo"><svg class="logo-svg" viewBox="0 0 512 512" aria-hidden="true"><g fill="#fff" stroke="#000" stroke-width="10" stroke-linejoin="round"><rect x="96" y="176" width="48" height="160" rx="14"/><rect x="368" y="176" width="48" height="160" rx="14"/><rect x="148" y="146" width="56" height="220" rx="16"/><rect x="308" y="146" width="56" height="220" rx="16"/><rect x="200" y="236" width="112" height="40" rx="8"/></g></svg></span><div><h1>Fit Training</h1><small>${greeting()}</small></div></div>${S.active ? '' : `<button class="btn primary small" data-a="tab" data-id="train">${icon('plus')} Treinar</button>`}</header>`;
+  const head = `<header class="head"><div class="brand"><span class="logo"><svg class="logo-svg" viewBox="0 0 512 512" aria-hidden="true"><g fill="#fff" stroke="#000" stroke-width="10" stroke-linejoin="round"><rect x="96" y="176" width="48" height="160" rx="14"/><rect x="368" y="176" width="48" height="160" rx="14"/><rect x="148" y="146" width="56" height="220" rx="16"/><rect x="308" y="146" width="56" height="220" rx="16"/><rect x="200" y="236" width="112" height="40" rx="8"/></g></svg></span><div><h1>Fit Training</h1><small>${homeLine(ws)}</small></div></div></header>`;
+  const start = S.active ? '' : `<button class="btn primary block big" data-a="tab" data-id="train">${icon('plus')} Começar treino</button>`;
   if (!ws.length) {
-    return head + `<section class="empty card">
+    return head + `<section class="empty">
       <div class="empty-ic">${icon('train')}</div>
-      <h2>Nenhum treino ainda</h2>
-      <p class="muted">Comece um treino vazio ou escolha uma rotina. Seus treinos aparecem aqui.</p>
-      <button class="btn primary" data-a="startEmpty">Começar treino</button>
+      <h2>Nenhum treino salvo</h2>
+      <p class="muted">Comece um treino vazio ou escolha uma rotina. Cada treino que você concluir aparece aqui.</p>
+      <button class="btn primary" data-a="startEmpty">Começar treino vazio</button>
       <button class="btn ghost" data-a="seedDemo">Carregar dados de exemplo</button>
     </section>`;
   }
-  return head + backupReminder() + weekStrip() + `
-    <section class="grid3">
-      <div class="card stat"><small>Treinos na semana</small><b>${st.count}</b></div>
-      <div class="card stat"><small>Sequência</small><b>${streak} sem.</b></div>
-      <div class="card stat"><small>Volume na semana</small><b>${fmtVol(st.vol)}</b></div>
-    </section>
+  return head + backupReminder() + weekStrip() + start + `
     <h2 class="sec">Histórico</h2>
-    <section class="stack">${ws.slice(0, ui.histLimit).map(workoutCard).join('')}</section>
+    <section class="rows">${ws.slice(0, ui.histLimit).map(workoutCard).join('')}</section>
     ${ws.length > ui.histLimit ? `<button class="btn block" data-a="moreHistory">Ver mais treinos (${ws.length - ui.histLimit})</button>` : ''}`;
 }
 
-function greeting() {
-  const h = new Date().getHours();
-  const hi = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+// Linha de baixo do título: o último treino e a sequência de semanas, em vez de uma saudação.
+function homeLine(ws) {
+  if (!ws.length) return 'Seu caderno de treino';
+  const last = ws[0];
+  const days = Math.round((startOfDay(Date.now()) - startOfDay(last.start)) / DAY);
+  const when = days <= 0 ? 'hoje' : days === 1 ? 'ontem' : `há ${days} dias`;
   const n = streakWeeks();
-  return n > 1 ? `${hi}! ${n} semanas seguidas 🔥` : `${hi}! Pronto para treinar?`;
+  return `Último treino: ${esc(last.name)}, ${when}` + (n > 1 ? `<span class="streak">${icon('flame')}${n} semanas seguidas</span>` : '');
 }
 function weekStrip() {
   const w0 = startOfWeek(Date.now()), today = startOfDay(Date.now());
@@ -367,9 +363,11 @@ function weekStrip() {
   for (let i = 0; i < 7; i++) {
     const d = new Date(w0); d.setDate(d.getDate() + i);
     const t = d.getTime(), on = trained.has(t);
-    html += `<div class="wd ${on ? 'on' : ''} ${t === today ? 'today' : ''}">${names[i]}<i>${on ? icon('check') : d.getDate()}</i></div>`;
+    html += `<div class="wd ${on ? 'on' : ''} ${t === today ? 'today' : ''}">${names[i]}<i class="num">${on ? icon('check') : d.getDate()}</i></div>`;
   }
-  return `<section class="card week" aria-label="Dias treinados nesta semana">${html}</section>`;
+  const st = weekStats();
+  const sum = st.count ? `${st.count} ${st.count === 1 ? 'treino' : 'treinos'} e ${fmtVol(st.vol)} levantados nesta semana` : 'Nenhum treino nesta semana ainda';
+  return `<section class="card week-card" aria-label="Dias treinados nesta semana"><div class="week">${html}</div><p class="week-sum">${sum}</p></section>`;
 }
 function backupReminder() {
   const now = Date.now();
@@ -409,6 +407,12 @@ function viewTrain() {
 }
 
 /* ---------- Exercícios ---------- */
+// "Peito, com halter" em vez de "Peito · Halter"
+function exMeta(e) {
+  const eq = (e.equipment || '').toLowerCase();
+  const how = !eq ? '' : eq === 'peso corporal' ? ', peso corporal' : eq === 'outro' ? '' : `, com ${eq}`;
+  return esc(e.muscle + how);
+}
 function hasImg(ex) { return !ex.custom && window.EX_IMG.has(ex.id); }
 function avatar(ex) {
   const c = window.MUSCLE_COLORS[ex.muscle] || '#64748b';
@@ -431,7 +435,7 @@ function exRows(list, createAction = 'newExercise') {
   if (!list.length) return `<div class="pad center"><p class="muted">Nenhum exercício encontrado.</p>
     <button class="btn primary" data-a="${createAction}">${icon('plus')} Criar exercício</button></div>`;
   return list.map(e => `<div class="exrow-wrap"><button class="exrow" data-a="exDetail" data-id="${esc(e.id)}">${avatar(e)}
-    <span class="grow"><b>${esc(e.name)}</b><small class="muted">${esc(e.muscle)} · ${esc(e.equipment)}${e.custom ? ' · <span class="tag">meu</span>' : ''}</small></span></button>
+    <span class="grow"><b>${esc(e.name)}</b><small class="muted">${exMeta(e)}${e.custom ? ' <span class="tag">Meu</span>' : ''}</small></span></button>
     ${e.custom && ui.exView === 'meus' ? `<button class="icon-btn" data-a="editExercise" data-id="${esc(e.id)}" aria-label="Editar">${icon('edit')}</button>` : ''}</div>`).join('');
 }
 function exListHtml() {
@@ -483,11 +487,9 @@ function viewProfile() {
   const totalDur = ws.reduce((a, w) => a + (w.end - w.start), 0);
   return `<header class="head"><h1>Perfil</h1>
       <button class="icon-btn" data-a="settings" aria-label="Configurações">${icon('gear')}</button></header>
-    <section class="grid3">
-      <div class="card stat"><small>Treinos</small><b>${ws.length}</b></div>
-      <div class="card stat"><small>Volume total</small><b>${fmtVol(totalVol)}</b></div>
-      <div class="card stat"><small>Tempo total</small><b>${fmtDur(totalDur)}</b></div>
-    </section>
+    <p class="lifetime">${ws.length
+      ? `<b class="num">${ws.length}</b> ${ws.length === 1 ? 'treino' : 'treinos'}, <b class="num">${fmtVol(totalVol)}</b> levantados e <b class="num">${fmtDur(totalDur)}</b> de treino.`
+      : 'Seus números aparecem aqui depois do primeiro treino.'}</p>
     ${weeklyChart()}
     ${calendar()}
     ${muscleSets()}
@@ -618,17 +620,13 @@ const VIEWS = { home: viewHome, train: viewTrain, exercises: viewExercises, prof
 function viewWorkout() {
   const w = S.active;
   return `<header class="whead">
-      <button class="icon-btn" data-a="minimize" aria-label="Minimizar">${icon('down')}</button>
-      <span class="grow center"><b>Treino</b></span>
+      <button class="icon-btn" data-a="minimize" aria-label="Minimizar treino">${icon('down')}</button>
+      <b class="wclock num" data-elapsed aria-label="Tempo de treino">${fmtClock(Date.now() - w.start)}</b>
       <button class="icon-btn danger" data-a="discard" aria-label="Descartar treino">${icon('trash')}</button>
-      <button class="btn primary small" data-a="finish">Concluir</button>
+      <button class="btn primary" data-a="finish">Concluir</button>
     </header>
     <input class="title-input" value="${esc(w.name)}" data-f="wname" aria-label="Nome do treino">
-    <div class="stats3 card">
-      <div><small>Duração</small><b data-elapsed>${fmtClock(Date.now() - w.start)}</b></div>
-      <div><small>Volume</small><b id="wvol">${fmtVol(wVolume(w))}</b></div>
-      <div><small>Séries</small><b id="wsets">${wSetCount(w)}</b></div>
-    </div>
+    <p class="wsum muted" id="wsum">${workoutSummary(w)}</p>
     ${w.exercises.length ? '' : `<div class="empty card"><div class="empty-ic">${icon('train')}</div><h2>Comece adicionando um exercício</h2></div>`}
     ${w.exercises.map((e, i) => exerciseCard(e, i, 'active')).join('')}
     <button class="btn primary block" data-a="addExercises" data-scope="active">${icon('plus')} Adicionar exercícios</button>
@@ -647,17 +645,18 @@ function exerciseCard(e, ei, scope) {
   const rows = e.sets.map((s, si) => {
     if (s.type === 'N' || !s.type) n++;
     const p = active ? prevFor(e.sets, si, prev) : null;
-    const prevTxt = p ? (ex.kind === 'reps' && !p.w ? `${p.r} reps` : `${fmtW(p.w || 0)} ${unit()} × ${p.r || 0}`) : '—';
+    const prevTxt = p ? (ex.kind === 'reps' && !p.w ? `${p.r}` : `${fmtW(p.w || 0)} × ${p.r || 0}`) : '—';
     const phW = p && p.w ? inW(p.w) : (ex.kind === 'reps' ? '' : '0');
     const phR = p && p.r ? p.r : '0';
     const pr = s.pr && s.pr.length ? `<span class="prb" title="Recorde">${icon('trophy')}</span>` : '';
     return `<div class="swipe"><button class="swipe-del" data-a="delSet" data-scope="${scope}" data-e="${ei}" data-s="${si}" tabindex="-1">${icon('trash')} Remover</button>
     <div class="setrow ${s.done ? 'done' : ''}" data-e="${ei}" data-s="${si}">
-      <button class="setlbl t${s.type || 'N'}" data-a="setMenu" data-scope="${scope}" data-e="${ei}" data-s="${si}">${setLabel(s, n)}</button>
-      ${active ? `<button class="prev" data-a="usePrev" data-e="${ei}" data-s="${si}" ${p ? '' : 'disabled'}>${prevTxt}</button>` : ''}
-      <input class="cell" inputmode="decimal" value="${inW(s.w)}" placeholder="${phW}" data-f="w" data-scope="${scope}" data-e="${ei}" data-s="${si}" aria-label="Peso">
-      <input class="cell" inputmode="numeric" value="${s.r ?? ''}" placeholder="${phR}" data-f="r" data-scope="${scope}" data-e="${ei}" data-s="${si}" aria-label="Repetições">
-      ${active ? `<button class="chk ${s.done ? 'on' : ''}" data-a="toggleSet" data-e="${ei}" data-s="${si}" aria-label="Concluir série">${icon('check')}</button>${pr}` : ''}
+      <button class="setlbl t${s.type || 'N'}" data-a="setMenu" data-scope="${scope}" data-e="${ei}" data-s="${si}" aria-label="Série ${setLabel(s, n)}: tipo">${setLabel(s, n)}</button>
+      ${active ? `<button class="prev num" data-a="usePrev" data-e="${ei}" data-s="${si}" ${p ? '' : 'disabled'} aria-label="Usar a série anterior">${prevTxt}</button>` : ''}
+      <input class="cell num" inputmode="decimal" value="${inW(s.w)}" placeholder="${phW}" data-f="w" data-scope="${scope}" data-e="${ei}" data-s="${si}" aria-label="Carga em ${unit()}">
+      <input class="cell num" inputmode="numeric" value="${s.r ?? ''}" placeholder="${phR}" data-f="r" data-scope="${scope}" data-e="${ei}" data-s="${si}" aria-label="Repetições">
+      ${active ? `<button class="chk ${s.done ? 'on' : ''}" data-a="toggleSet" data-e="${ei}" data-s="${si}" aria-label="${s.done ? 'Desmarcar série' : 'Concluir série'}">${icon('check')}</button>${pr}
+      <small class="delta" data-delta="${ei}-${si}">${deltaHtml(s, p)}</small>` : ''}
     </div></div>`;
   }).join('');
   return `<section class="card excard" data-scope="${scope}" data-e="${ei}">
@@ -666,21 +665,32 @@ function exerciseCard(e, ei, scope) {
       <button class="icon-btn" data-a="exMenu" data-scope="${scope}" data-e="${ei}" aria-label="Opções do exercício">${icon('dots')}</button></div>
     <textarea class="note" rows="1" placeholder="Adicionar observação" data-f="note" data-scope="${scope}" data-e="${ei}">${esc(e.notes || '')}</textarea>
     <div class="exactions">
-      <button class="restlink" data-a="restMenu" data-scope="${scope}" data-e="${ei}">${icon('timer')} Descanso: ${fmtRest(e.rest ?? S.settings.rest)}</button>
+      <button class="restlink" data-a="restMenu" data-scope="${scope}" data-e="${ei}">${icon('timer')} Descanso ${fmtRest(e.rest ?? S.settings.rest)}</button>
       <button class="restlink addlink" data-a="addSet" data-scope="${scope}" data-e="${ei}">${icon('plus')} Série</button>
     </div>
-    <div class="sethead ${active ? '' : 'plain'}"><span>Série</span>${active ? '<span>Anterior</span>' : ''}<span>${ex.kind === 'reps' ? '+' + unit() : unit()}</span><span>Reps</span>${active ? `<span>${icon('check')}</span>` : ''}</div>
+    <div class="sethead ${active ? '' : 'plain'}" aria-hidden="true"><span>Série</span>${active ? '<span>Última vez</span>' : ''}<span>${ex.kind === 'reps' ? '+' + unit() : unit()}</span><span>Reps</span>${active ? '<span></span>' : ''}</div>
     ${rows}
     <button class="btn ghost block small" data-a="addSet" data-scope="${scope}" data-e="${ei}">${icon('plus')} Adicionar série</button>
   </section>`;
 }
 
 function scopeObj(scope) { return scope === 'draft' ? ui.draft : S.active; }
+function workoutSummary(w) {
+  const n = wSetCount(w);
+  return n ? `${n} ${n === 1 ? 'série feita' : 'séries feitas'}, ${fmtVol(wVolume(w))} de volume` : 'Nenhuma série feita ainda';
+}
 function refreshWorkoutStats() {
   if (!S.active) return;
-  const v = $('#wvol'), s = $('#wsets');
-  if (v) v.textContent = fmtVol(wVolume(S.active));
-  if (s) s.textContent = wSetCount(S.active);
+  const el = $('#wsum');
+  if (el) el.textContent = workoutSummary(S.active);
+}
+// Progresso ao vivo: mais carga (ou mesma carga e mais reps) que a série equivalente da última vez nesta rotina.
+function deltaHtml(s, p) {
+  if (!p || s.w === null || s.w === undefined) return '';
+  const dw = p.w !== null && p.w !== undefined ? round2(toDisp(s.w) - toDisp(p.w)) : 0;
+  if (dw > 0) return `${icon('up')}+${fmtNum(dw, 2)} ${unit()}`;
+  if (dw === 0 && s.r && p.r && s.r > p.r) { const d = s.r - p.r; return `${icon('up')}+${d} ${d === 1 ? 'rep' : 'reps'}`; }
+  return '';
 }
 
 /* ---------- iniciar / concluir treino ---------- */
@@ -716,13 +726,15 @@ function finishWorkout(updateRoutine) {
   const prs = wPrCount(done);
   const askBackup = Date.now() - (S.lastBackup || 0) > 12 * 3600 * 1000;
   const upd = updated ? ` Rotina “${updated}” atualizada.` : '';
-  if (!askBackup) toast((prs ? `Treino salvo! 🏆 ${prs} recorde(s)` : 'Treino salvo!') + upd);
+  const savedMsg = prs ? `Treino salvo, com ${prs} ${prs === 1 ? 'recorde' : 'recordes'}.` : 'Treino salvo.';
+  if (!askBackup) toast(savedMsg + upd, prs ? 'trophy' : 'check');
   // O navegador costuma aceitar depois que a pessoa usa o app; tenta de novo ao salvar um treino.
   if (ui.persisted !== true) requestPersist();
   // Oferece guardar uma cópia agora (só some se o backup é de menos de 12 horas atrás)
   if (askBackup) {
-    openModal(() => sheetHead(prs ? `Treino salvo! 🏆 ${prs} recorde(s)` : 'Treino salvo!') + `<div class="pad stack">
-      ${upd ? `<p class="okc">✓${esc(upd)}</p>` : ''}
+    openModal(() => sheetHead('Treino salvo') + `<div class="pad stack">
+      ${prs ? `<p class="prtxt big-pr">${icon('trophy')}${prs} ${prs === 1 ? 'recorde novo' : 'recordes novos'} neste treino</p>` : ''}
+      ${upd ? `<p class="okc">${icon('check')}${esc(upd.trim())}</p>` : ''}
       <p class="muted">Seus treinos ficam só neste aparelho. <b class="fg">Se você remover ou reinstalar o app, eles são apagados.</b> Guarde uma cópia no Drive ou no e-mail.</p>
       <button class="btn primary block" data-a="exportData">Salvar backup agora</button>
       <button class="btn ghost block" data-a="closeModal">Agora não</button></div>`);
@@ -789,10 +801,10 @@ function renderRestBar() {
   if (el.hidden || !el.firstChild) {
     el.hidden = false;
     el.innerHTML = `<div class="rest-track"><i></i></div><div class="rest-row">
-      <button class="btn small" data-a="restAdj" data-d="-15">−15</button>
-      <b class="rest-time"></b>
-      <button class="btn small" data-a="restAdj" data-d="15">+15</button>
-      <button class="btn primary small" data-a="restSkip">Pular</button></div>`;
+      <div class="rest-info"><small>Descanso</small><b class="rest-time num" role="timer"></b></div>
+      <button class="btn rest-btn num" data-a="restAdj" data-d="-15" aria-label="Menos 15 segundos">−15</button>
+      <button class="btn rest-btn num" data-a="restAdj" data-d="15" aria-label="Mais 15 segundos">+15</button>
+      <button class="btn primary rest-btn" data-a="restSkip">Pular</button></div>`;
   }
   el.querySelector('.rest-track i').style.width = pct + '%';
   el.querySelector('.rest-time').textContent = fmtClock(left + 999);
@@ -839,7 +851,7 @@ function checkPR(ei, si) {
   if (e1rm(w, s.r) > r.best1rm && w > 0) s.pr.push('Melhor 1RM estimado');
   if (w * s.r > r.bestVol && w > 0) s.pr.push('Maior volume na série');
   if (EX(e.exId).kind === 'reps' && !w && s.r > r.maxReps) s.pr.push('Mais repetições');
-  if (s.pr.length) toast('🏆 Recorde: ' + s.pr.join(', '));
+  if (s.pr.length) toast('Recorde: ' + s.pr.join(', ').toLowerCase(), 'trophy');
 }
 
 /* ---------- modais ---------- */
@@ -894,9 +906,9 @@ function confirmBox(title, text, okLabel, onOk, danger = true) {
 }
 
 let toastTimer;
-function toast(msg) {
+function toast(msg, ic) {
   const r = $('#toast-root');
-  r.innerHTML = `<div class="toast">${esc(msg)}</div>`;
+  r.innerHTML = `<div class="toast ${ic ? 'has-ic t-' + ic : ''}">${ic ? icon(ic) : ''}<span>${esc(msg)}</span></div>`;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { r.innerHTML = ''; }, 2800);
 }
@@ -922,7 +934,7 @@ function pickRows() {
   return create + list.map(e => {
     const i = p.sel.indexOf(e.id);
     return `<button class="exrow ${i >= 0 ? 'sel' : ''}" data-a="pickToggle" data-id="${esc(e.id)}">${avatar(e)}
-      <span class="grow"><b>${esc(e.name)}</b><small class="muted">${esc(e.muscle)} · ${esc(e.equipment)}</small></span>
+      <span class="grow"><b>${esc(e.name)}</b><small class="muted">${exMeta(e)}</small></span>
       ${i >= 0 ? `<span class="selnum">${i + 1}</span>` : ''}</button>`;
   }).join('');
 }
@@ -942,20 +954,20 @@ function exDetailView(id) {
     `<button class="chip ${c === ctx ? 'on' : ''}" data-a="detailCtx" data-ctx="${esc(c)}">${esc(ctxLabel(c))}</button>`).join('')}</div>` : '';
   return sheetHead(esc(ex.name)) + `<div class="pad">
     ${hasImg(ex) ? `<div class="exdemo" aria-label="Demonstração do exercício"><img src="img/ex/${ex.id}-0.jpg" alt="Posição inicial"><img src="img/ex/${ex.id}-1.jpg" alt="Posição final"></div>` : ''}
-    <p class="muted">${esc(ex.muscle)} · ${esc(ex.equipment)}</p>
+    <p class="muted">${exMeta(ex)}</p>
     ${chips}
     ${ctx && ctxs.length <= 1 && hist.length ? `<p class="muted small">Números da rotina “${esc(ctxLabel(ctx))}”.</p>` : ''}
-    <div class="grid2">
-      ${isReps ? `<div class="card stat"><small>Mais repetições</small><b>${rec.maxReps || '—'}</b></div>` : ''}
-      <div class="card stat"><small>Maior peso</small><b>${rec.maxW ? fmtW(rec.maxW) + ' ' + unit() : '—'}</b></div>
-      <div class="card stat"><small>1RM estimado</small><b>${rec.best1rm ? fmtW(rec.best1rm) + ' ' + unit() : '—'}</b></div>
-      <div class="card stat"><small>Melhor série (volume)</small><b>${rec.bestVol ? fmtVol(rec.bestVol) : '—'}</b></div>
-      <div class="card stat"><small>Treinos</small><b>${rec.sessions}</b></div>
-    </div>
+    <dl class="facts two">
+      ${isReps ? `<div><dt>Mais repetições</dt><dd class="num">${rec.maxReps || '—'}</dd></div>` : ''}
+      <div><dt>Maior carga</dt><dd class="num">${rec.maxW ? fmtW(rec.maxW) + ' ' + unit() : '—'}</dd></div>
+      <div><dt>1RM estimado</dt><dd class="num">${rec.best1rm ? fmtW(rec.best1rm) + ' ' + unit() : '—'}</dd></div>
+      <div><dt>Melhor série em volume</dt><dd class="num">${rec.bestVol ? fmtVol(rec.bestVol) : '—'}</dd></div>
+      <div><dt>Treinos</dt><dd class="num">${rec.sessions}</dd></div>
+    </dl>
     ${isReps && !rec.maxW ? '' : `<h3 class="sec">1RM estimado por treino</h3>${lineChart(pts, v => fmtNum(v) + ' ' + unit())}`}
     <h3 class="sec">Histórico</h3>
     ${hist.length ? hist.slice(0, 20).map(h => `<div class="card hist"><b>${esc(h.w.name)}</b> <small class="muted">${fmtDate(h.w.start)}</small>
-      <ol>${h.sets.map(s => `<li class="${s.type === 'W' ? 'muted' : ''}">${s.type === 'W' ? 'Aquec.: ' : ''}${isReps && !s.w ? '' : fmtW(s.w || 0) + ' ' + unit() + ' × '}${s.r || 0}${isReps && !s.w ? ' reps' : ''}${s.pr && s.pr.length ? ' 🏆' : ''}</li>`).join('')}</ol></div>`).join('')
+      <ol>${h.sets.map(s => `<li class="${s.type === 'W' ? 'muted' : ''}">${s.type === 'W' ? 'Aquec.: ' : ''}${isReps && !s.w ? '' : fmtW(s.w || 0) + ' ' + unit() + ' × '}${s.r || 0}${isReps && !s.w ? ' reps' : ''}${s.pr && s.pr.length ? ` <span class="prtxt" title="Recorde">${icon('trophy')}</span>` : ''}</li>`).join('')}</ol></div>`).join('')
       : `<p class="muted">${ctx ? 'Você ainda não fez este exercício nesta rotina.' : 'Você ainda não fez este exercício.'}</p>`}
     ${ex.custom ? `<button class="btn block" data-a="editExercise" data-id="${esc(ex.id)}">${icon('edit')} Editar exercício</button>` : ''}
   </div>`;
@@ -965,19 +977,19 @@ function workoutDetailView(id) {
   const w = S.workouts.find(x => x.id === id);
   if (!w) return sheetHead('Treino') + '<p class="pad muted">Treino não encontrado.</p>';
   return sheetHead(esc(w.name), `<button class="icon-btn" data-a="workoutMenu" data-id="${esc(w.id)}" aria-label="Opções">${icon('dots')}</button>`) + `<div class="pad">
-    <p class="muted">${fmtDate(w.start)} · ${new Date(w.start).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>
-    <div class="stats3 card">
-      <div><small>Duração</small><b>${fmtDur(w.end - w.start)}</b></div>
-      <div><small>Volume</small><b>${fmtVol(wVolume(w))}</b></div>
-      <div><small>Séries</small><b>${wSetCount(w)}</b></div>
-    </div>
+    <p class="muted">${fmtDate(w.start)}, às ${new Date(w.start).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>
+    <dl class="facts">
+      <div><dt>Duração</dt><dd class="num">${fmtDur(w.end - w.start)}</dd></div>
+      <div><dt>Volume</dt><dd class="num">${fmtVol(wVolume(w))}</dd></div>
+      <div><dt>Séries</dt><dd class="num">${wSetCount(w)}</dd></div>
+    </dl>
     ${w.exercises.map(e => {
       const ex = EX(e.exId); let n = 0;
       return `<div class="card hist">${avatar(ex)} <b>${esc(ex.name)}</b>
       ${e.notes ? `<p class="muted">${esc(e.notes)}</p>` : ''}
       <div class="dsets">${e.sets.map(s => { if (s.type === 'N' || !s.type) n++; return `<div><span class="setlbl t${s.type || 'N'}">${setLabel(s, n)}</span>
-        <span class="grow">${ex.kind === 'reps' && !s.w ? s.r + ' reps' : fmtW(s.w || 0) + ' ' + unit() + ' × ' + (s.r || 0)}</span>
-        ${s.pr && s.pr.length ? `<small class="prtxt">🏆 ${esc(s.pr.join(', '))}</small>` : ''}</div>`; }).join('')}</div></div>`;
+        <span class="grow num">${ex.kind === 'reps' && !s.w ? s.r + ' reps' : fmtW(s.w || 0) + ' ' + unit() + ' × ' + (s.r || 0)}</span>
+        ${s.pr && s.pr.length ? `<small class="prtxt">${icon('trophy')}${esc(s.pr.join(', '))}</small>` : ''}</div>`; }).join('')}</div></div>`;
     }).join('')}
   </div>`;
 }
@@ -1050,7 +1062,7 @@ function plateView(targetKg) {
   return sheetHead('Calculadora de anilhas') + `<div class="pad">
     <div class="row gap"><input class="input grow" inputmode="decimal" placeholder="Peso total (${unit()})" value="${target || ''}" data-f="plate" id="platein">
     <button class="btn" data-a="plateCalc">Calcular</button></div>
-    <p class="muted">Barra: ${fmtNum(barD)} ${unit()} · por lado:</p>
+    <p class="muted">Barra de ${fmtNum(barD)} ${unit()}. Anilhas de cada lado:</p>
     <div class="plates">${out.length ? out.map(p => `<span class="plate" style="--h:${30 + p * (unit() === 'lb' ? 1.4 : 2.6)}px">${fmtNum(p, 2)}</span>`).join('') : '<span class="muted">Só a barra.</span>'}</div>
     ${side > 0.01 ? `<p class="muted">Sobra ${fmtNum(side * 2, 2)} ${unit()} que não fecha com as anilhas.</p>` : ''}
   </div>`;
@@ -1315,9 +1327,9 @@ const A = {
       : `<button class="btn primary block" data-a="doFinish">Salvar treino</button>
         ${routine ? `<button class="btn block" data-a="doFinish" data-upd="1">Salvar e atualizar pesos da rotina “${esc(routine.name)}”</button>` : ''}`;
     openModal(() => sheetHead('Concluir treino') + `<div class="pad stack">
-      <div class="stats3 card"><div><small>Duração</small><b>${fmtDur(Date.now() - w.start)}</b></div>
-        <div><small>Volume</small><b>${fmtVol(wVolume(w))}</b></div><div><small>Séries</small><b>${wSetCount(w)}</b></div></div>
-      ${pending ? `<p class="muted">${pending} série(s) não marcada(s) não entram no histórico.</p>` : ''}
+      <dl class="facts"><div><dt>Duração</dt><dd class="num">${fmtDur(Date.now() - w.start)}</dd></div>
+        <div><dt>Volume</dt><dd class="num">${fmtVol(wVolume(w))}</dd></div><div><dt>Séries</dt><dd class="num">${wSetCount(w)}</dd></div></dl>
+      ${pending ? `<p class="muted">${pending === 1 ? '1 série não marcada não entra' : pending + ' séries não marcadas não entram'} no histórico.</p>` : ''}
       ${actions}
       <button class="btn ghost block" data-a="closeModal">Continuar treinando</button></div>`);
   },
@@ -1386,7 +1398,7 @@ const A = {
   },
   async persist() {
     await requestPersist();
-    toast(ui.persisted === true ? 'Dados protegidos ✓' : 'O navegador ainda não autorizou');
+    toast(ui.persisted === true ? 'Dados protegidos' : 'O navegador ainda não autorizou', ui.persisted === true ? 'check' : '');
   },
   plateCalc() { const v = num($('#platein').value); ui.plateKg = v ? fromDisp(v) : 0; rerenderTopModal(); },
   // modais
@@ -1430,7 +1442,12 @@ document.addEventListener('input', e => {
       const v = num(el.value);
       if (f === 'w') s.w = v === null ? null : fromDisp(Math.max(0, v));
       else s.r = v === null ? null : Math.max(0, Math.round(v));
-      if (scope === 'active') { save(); refreshWorkoutStats(); }
+      if (scope === 'active') {
+        save(); refreshWorkoutStats();
+        const ei = +el.dataset.e, si = +el.dataset.s, e2 = S.active.exercises[ei];
+        const d = document.querySelector(`[data-delta="${ei}-${si}"]`);
+        if (d) d.innerHTML = deltaHtml(s, prevFor(e2.sets, si, lastSetsFor(e2.exId, ctxOf(S.active))));
+      }
       break;
     }
     case 'note': scopeObj(scope).exercises[+el.dataset.e].notes = el.value; if (scope === 'active') save(); autoGrow(el); break;
@@ -1625,7 +1642,7 @@ async function requestPersist() {
   if (ui.modals.length) rerenderTopModal();
 }
 function persistLabel() {
-  if (ui.persisted === true) return '<span class="okc">Permanente ✓</span>';
+  if (ui.persisted === true) return `<span class="okc">${icon('check')}Permanente</span>`;
   if (ui.persisted === false) return '<span class="muted">Ainda não autorizado</span>';
   if (ui.persisted === 'unsupported') return '<span class="muted">Não suportado</span>';
   return '<span class="muted">Verificando…</span>';
