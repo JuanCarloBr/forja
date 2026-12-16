@@ -700,8 +700,10 @@ function finishWorkout(updateRoutine) {
     .map(e => ({ ...e, sets: e.sets.filter(s => s.done) }))
     .filter(e => e.sets.length);
   if (!done.exercises.length) { toast('Conclua pelo menos uma série'); return; }
+  let updated = '';
   if (updateRoutine && w.routineId) {
     const r = S.routines.find(x => x.id === w.routineId);
+    if (r) updated = r.name;
     if (r) r.exercises = w.exercises.map(e => ({ exId: e.exId, rest: e.rest, notes: e.notes || '',
       sets: e.sets.map(s => ({ type: s.type, w: s.w, r: s.r })) }));
   }
@@ -713,16 +715,36 @@ function finishWorkout(updateRoutine) {
   save(); closeAllModals(); render(); scrollTo(0, 0);
   const prs = wPrCount(done);
   const askBackup = Date.now() - (S.lastBackup || 0) > 12 * 3600 * 1000;
-  if (!askBackup) toast(prs ? `Treino salvo! 🏆 ${prs} recorde(s)` : 'Treino salvo!');
+  const upd = updated ? ` Rotina “${updated}” atualizada.` : '';
+  if (!askBackup) toast((prs ? `Treino salvo! 🏆 ${prs} recorde(s)` : 'Treino salvo!') + upd);
   // O navegador costuma aceitar depois que a pessoa usa o app; tenta de novo ao salvar um treino.
   if (ui.persisted !== true) requestPersist();
   // Oferece guardar uma cópia agora (só some se o backup é de menos de 12 horas atrás)
   if (askBackup) {
     openModal(() => sheetHead(prs ? `Treino salvo! 🏆 ${prs} recorde(s)` : 'Treino salvo!') + `<div class="pad stack">
+      ${upd ? `<p class="okc">✓${esc(upd)}</p>` : ''}
       <p class="muted">Seus treinos ficam só neste aparelho. <b class="fg">Se você remover ou reinstalar o app, eles são apagados.</b> Guarde uma cópia no Drive ou no e-mail.</p>
       <button class="btn primary block" data-a="exportData">Salvar backup agora</button>
       <button class="btn ghost block" data-a="closeModal">Agora não</button></div>`);
   }
+}
+
+// O que o treino tem de diferente da rotina: exercícios adicionados, removidos, número de séries e ordem.
+function routineChanges(w, r) {
+  const count = list => list.reduce((m, e) => { m[e.exId] = (m[e.exId] || 0) + 1; return m; }, {});
+  const cr = count(r.exercises), cw = count(w.exercises), out = [];
+  for (const id in cw) for (let i = 0; i < cw[id] - (cr[id] || 0); i++) out.push({ kind: 'add', text: 'Adicionado: ' + EX(id).name });
+  for (const id in cr) for (let i = 0; i < cr[id] - (cw[id] || 0); i++) out.push({ kind: 'del', text: 'Removido: ' + EX(id).name });
+  const seen = {};
+  for (const e of w.exercises) {
+    const k = seen[e.exId] = (seen[e.exId] || 0) + 1;
+    const re = r.exercises.filter(x => x.exId === e.exId)[k - 1];
+    if (re && re.sets.length !== e.sets.length) out.push({ kind: 'mod', text: `${EX(e.exId).name}: ${re.sets.length} → ${e.sets.length} séries` });
+  }
+  const same = w.exercises.filter(e => cr[e.exId]).map(e => e.exId).join();
+  const orig = r.exercises.filter(e => cw[e.exId]).map(e => e.exId).join();
+  if (same !== orig) out.push({ kind: 'mod', text: 'Nova ordem dos exercícios' });
+  return out;
 }
 
 /* ---------- timer de descanso ---------- */
@@ -1282,12 +1304,21 @@ const A = {
     const w = S.active;
     const pending = w.exercises.reduce((a, e) => a + e.sets.filter(s => !s.done).length, 0);
     const routine = w.routineId && S.routines.find(r => r.id === w.routineId);
+    const changes = routine ? routineChanges(w, routine) : [];
+    // Mudou exercícios da rotina durante o treino: mostra o que mudou e pede confirmação para guardar na rotina.
+    const actions = routine && changes.length
+      ? `<div class="card changes"><b>Você mudou a rotina “${esc(routine.name)}” neste treino</b>
+          <ul>${changes.map(c => `<li class="${c.kind}">${esc(c.text)}</li>`).join('')}</ul>
+          <p class="muted small">Quer que a rotina fique assim das próximas vezes?</p></div>
+        <button class="btn primary block" data-a="doFinish" data-upd="1">Salvar e manter as mudanças na rotina</button>
+        <button class="btn block" data-a="doFinish">Salvar só este treino</button>`
+      : `<button class="btn primary block" data-a="doFinish">Salvar treino</button>
+        ${routine ? `<button class="btn block" data-a="doFinish" data-upd="1">Salvar e atualizar pesos da rotina “${esc(routine.name)}”</button>` : ''}`;
     openModal(() => sheetHead('Concluir treino') + `<div class="pad stack">
       <div class="stats3 card"><div><small>Duração</small><b>${fmtDur(Date.now() - w.start)}</b></div>
         <div><small>Volume</small><b>${fmtVol(wVolume(w))}</b></div><div><small>Séries</small><b>${wSetCount(w)}</b></div></div>
-      ${pending ? `<p class="muted">${pending} série(s) não marcada(s) serão descartadas.</p>` : ''}
-      <button class="btn primary block" data-a="doFinish">Salvar treino</button>
-      ${routine ? `<button class="btn block" data-a="doFinish" data-upd="1">Salvar e atualizar a rotina “${esc(routine.name)}”</button>` : ''}
+      ${pending ? `<p class="muted">${pending} série(s) não marcada(s) não entram no histórico.</p>` : ''}
+      ${actions}
       <button class="btn ghost block" data-a="closeModal">Continuar treinando</button></div>`);
   },
   doFinish(el) { finishWorkout(!!el.dataset.upd); },
