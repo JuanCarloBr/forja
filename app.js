@@ -143,7 +143,32 @@ function sortedWorkouts() { return S.workouts.slice().sort((a, b) => b.start - a
 
 // Índice exercício -> treinos (mais recente primeiro). Refeito a cada render; evita varrer tudo a cada série.
 let histCache = null;
-function exHistory(exId) {
+// Progresso separado por rotina: o mesmo exercício feito em rotinas diferentes (cada uma com sua
+// técnica: séries normais, blocos...) tem "Anterior", histórico e recordes próprios em cada rotina.
+// Treino sem rotina se separa pelo nome do treino.
+function ctxOf(w) { return w && w.routineId ? 'r:' + w.routineId : 'n:' + norm((w && w.name || '').trim()); }
+function ctxLabel(ctx) {
+  if (!ctx) return 'Todas';
+  if (ctx.startsWith('r:')) {
+    const r = S.routines.find(x => x.id === ctx.slice(2));
+    if (r) return r.name;
+    const w = sortedWorkouts().find(x => ctxOf(x) === ctx);
+    return w ? w.name : 'Rotina apagada';
+  }
+  const w = sortedWorkouts().find(x => ctxOf(x) === ctx);
+  return w ? w.name : 'Sem rotina';
+}
+// Rotinas (contextos) em que o exercício já foi feito, da mais recente para a mais antiga.
+function exContexts(exId) {
+  const out = [];
+  for (const h of exHistory(exId)) { const c = ctxOf(h.w); if (!out.includes(c)) out.push(c); }
+  return out;
+}
+function exHistory(exId, ctx) {
+  const all = exHistoryAll(exId);
+  return ctx ? all.filter(h => ctxOf(h.w) === ctx) : all;
+}
+function exHistoryAll(exId) {
   if (!histCache) {
     histCache = {};
     for (const w of sortedWorkouts()) {
@@ -159,18 +184,19 @@ function exHistory(exId) {
 }
 // Refaz as marcações de recorde de todo o histórico, em ordem de data (após editar, apagar ou importar).
 function recomputeAllPRs() {
-  const rec = {};
+  const rec = {}; // recordes por exercício + rotina
   for (const w of S.workouts.slice().sort((a, b) => a.start - b.start)) {
-    const had = {};
-    for (const e of w.exercises) if (!(e.exId in had)) had[e.exId] = !!rec[e.exId];
+    const had = {}, ctx = ctxOf(w);
+    for (const e of w.exercises) { const k = e.exId + '|' + ctx; if (!(k in had)) had[k] = !!rec[k]; }
     for (const e of w.exercises) {
-      const r = rec[e.exId] = rec[e.exId] || { maxW: 0, best1rm: 0, bestVol: 0, maxReps: 0 };
+      const k = e.exId + '|' + ctx;
+      const r = rec[k] = rec[k] || { maxW: 0, best1rm: 0, bestVol: 0, maxReps: 0 };
       const isReps = EX(e.exId).kind === 'reps';
       for (const s of e.sets) {
         s.pr = [];
         if (!s.done || !working(s) || !s.r) continue;
         const wt = s.w || 0, one = e1rm(wt, s.r), vol = wt * s.r;
-        if (had[e.exId]) {
+        if (had[k]) {
           if (wt > r.maxW && wt > 0) s.pr.push('Maior peso');
           if (one > r.best1rm && wt > 0) s.pr.push('Melhor 1RM estimado');
           if (vol > r.bestVol && wt > 0) s.pr.push('Maior volume na série');
@@ -195,14 +221,22 @@ function recordsFrom(sets) {
   }
   return r;
 }
-function exRecords(exId) {
-  const sets = [];
-  for (const h of exHistory(exId)) sets.push(...h.sets);
-  return { ...recordsFrom(sets), sessions: exHistory(exId).length };
+function exRecords(exId, ctx) {
+  const hist = exHistory(exId, ctx), sets = [];
+  for (const h of hist) sets.push(...h.sets);
+  return { ...recordsFrom(sets), sessions: hist.length };
 }
-function lastSetsFor(exId) {
-  const h = exHistory(exId)[0];
+// Última vez que o exercício foi feito nesta rotina (ctx). Sem ctx: em qualquer treino.
+function lastSetsFor(exId, ctx) {
+  const h = exHistory(exId, ctx)[0];
   return h ? h.sets : [];
+}
+// Rotina do que está sendo editado: treino ativo, rotina no editor ou treino salvo no editor.
+function scopeCtx(scope) {
+  if (scope !== 'draft') return ctxOf(S.active);
+  const d = ui.draft;
+  if (!d) return '';
+  return d.start ? ctxOf(d) : (d.id ? 'r:' + d.id : '');
 }
 // Série "anterior" equivalente: aquecimento com aquecimento, série de trabalho com série de trabalho.
 function prevFor(sets, si, prevSets) {
@@ -608,7 +642,7 @@ function setLabel(s, n) {
 function exerciseCard(e, ei, scope) {
   const ex = EX(e.exId);
   const active = scope === 'active';
-  const prev = active ? lastSetsFor(e.exId) : [];
+  const prev = active ? lastSetsFor(e.exId, ctxOf(S.active)) : [];
   let n = 0;
   const rows = e.sets.map((s, si) => {
     if (s.type === 'N' || !s.type) n++;
@@ -628,7 +662,7 @@ function exerciseCard(e, ei, scope) {
   }).join('');
   return `<section class="card excard" data-scope="${scope}" data-e="${ei}">
     <div class="excard-head">${avatar(ex)}
-      <button class="exname grow" data-a="exDetail" data-id="${esc(ex.id)}">${esc(ex.name)}</button>
+      <button class="exname grow" data-a="exDetail" data-id="${esc(ex.id)}" data-ctx="${esc(scopeCtx(scope))}">${esc(ex.name)}</button>
       <button class="icon-btn" data-a="exMenu" data-scope="${scope}" data-e="${ei}" aria-label="Opções do exercício">${icon('dots')}</button></div>
     <textarea class="note" rows="1" placeholder="Adicionar observação" data-f="note" data-scope="${scope}" data-e="${ei}">${esc(e.notes || '')}</textarea>
     <div class="exactions">
@@ -772,7 +806,7 @@ function checkPR(ei, si) {
   const e = S.active.exercises[ei], s = e.sets[si];
   s.pr = [];
   if (!working(s) || !s.r) return;
-  const hist = exHistory(e.exId);
+  const hist = exHistory(e.exId, ctxOf(S.active)); // recorde comparado só com esta rotina
   if (!hist.length) return; // primeira vez: sem comparação
   const past = [];
   for (const h of hist) past.push(...h.sets);
@@ -874,13 +908,21 @@ function pickRows() {
 /* ---------- detalhes ---------- */
 function exDetailView(id) {
   const ex = EX(id);
-  const rec = exRecords(id);
-  const hist = exHistory(id);
+  // escolha da rotina: cada uma tem seus números; "Todas" junta tudo
+  const ctxs = exContexts(id);
+  if (ui.detailCtx && !ctxs.includes(ui.detailCtx)) ctxs.unshift(ui.detailCtx);
+  const ctx = ui.detailCtx || '';
+  const rec = exRecords(id, ctx);
+  const hist = exHistory(id, ctx);
   const pts = hist.slice().reverse().map(h => ({ x: h.w.start, y: round1(toDisp(Math.max(...h.sets.filter(working).map(s => e1rm(s.w || 0, s.r || 0)), 0))) })).filter(p => p.y > 0);
   const isReps = ex.kind === 'reps';
+  const chips = ctxs.length > 1 ? `<div class="chips">${ctxs.concat('').map(c =>
+    `<button class="chip ${c === ctx ? 'on' : ''}" data-a="detailCtx" data-ctx="${esc(c)}">${esc(ctxLabel(c))}</button>`).join('')}</div>` : '';
   return sheetHead(esc(ex.name)) + `<div class="pad">
     ${hasImg(ex) ? `<div class="exdemo" aria-label="Demonstração do exercício"><img src="img/ex/${ex.id}-0.jpg" alt="Posição inicial"><img src="img/ex/${ex.id}-1.jpg" alt="Posição final"></div>` : ''}
     <p class="muted">${esc(ex.muscle)} · ${esc(ex.equipment)}</p>
+    ${chips}
+    ${ctx && ctxs.length <= 1 && hist.length ? `<p class="muted small">Números da rotina “${esc(ctxLabel(ctx))}”.</p>` : ''}
     <div class="grid2">
       ${isReps ? `<div class="card stat"><small>Mais repetições</small><b>${rec.maxReps || '—'}</b></div>` : ''}
       <div class="card stat"><small>Maior peso</small><b>${rec.maxW ? fmtW(rec.maxW) + ' ' + unit() : '—'}</b></div>
@@ -892,7 +934,7 @@ function exDetailView(id) {
     <h3 class="sec">Histórico</h3>
     ${hist.length ? hist.slice(0, 20).map(h => `<div class="card hist"><b>${esc(h.w.name)}</b> <small class="muted">${fmtDate(h.w.start)}</small>
       <ol>${h.sets.map(s => `<li class="${s.type === 'W' ? 'muted' : ''}">${s.type === 'W' ? 'Aquec.: ' : ''}${isReps && !s.w ? '' : fmtW(s.w || 0) + ' ' + unit() + ' × '}${s.r || 0}${isReps && !s.w ? ' reps' : ''}${s.pr && s.pr.length ? ' 🏆' : ''}</li>`).join('')}</ol></div>`).join('')
-      : '<p class="muted">Você ainda não fez este exercício.</p>'}
+      : `<p class="muted">${ctx ? 'Você ainda não fez este exercício nesta rotina.' : 'Você ainda não fez este exercício.'}</p>`}
     ${ex.custom ? `<button class="btn block" data-a="editExercise" data-id="${esc(ex.id)}">${icon('edit')} Editar exercício</button>` : ''}
   </div>`;
 }
@@ -1101,7 +1143,7 @@ const A = {
     openPicker(ids => {
       const o = scopeObj(scope);
       for (const id of ids) {
-        const last = lastSetsFor(id).filter(working);
+        const last = lastSetsFor(id, scopeCtx(scope)).filter(working);
         const count = scope === 'draft' ? 3 : Math.max(1, last.length || 3);
         o.exercises.push({ exId: id, notes: '', rest: null, sets: Array.from({ length: count }, () => newSet()) });
       }
@@ -1116,14 +1158,15 @@ const A = {
   pickMuscle(el) { ui.pick.m = el.dataset.m; rerenderTopModal(); },
   pickDone() { const p = ui.pick; closeModal(); p.onDone(p.sel); ui.pick = null; },
   exMuscle(el) { ui.exMuscle = el.dataset.m; render(); },
-  exDetail(el) { const id = el.dataset.id; openModal(() => exDetailView(id)); },
+  exDetail(el) { const id = el.dataset.id; ui.detailCtx = el.dataset.ctx || exContexts(id)[0] || ''; openModal(() => exDetailView(id)); },
+  detailCtx(el) { ui.detailCtx = el.dataset.ctx; rerenderTopModal(); },
   workoutDetail(el) { const id = el.dataset.id; openModal(() => workoutDetailView(id)); },
   workoutMenu(el) {
     const w = S.workouts.find(x => x.id === el.dataset.id);
     if (!w) return;
     menu(w.name, [
       { label: 'Editar treino', fn: () => { closeAllModals(); openWorkoutEditor(w); } },
-      { label: 'Repetir este treino', fn: () => { closeAllModals(); startWorkout(w.name, w.exercises.map(e => ({ exId: e.exId, notes: e.notes, rest: e.rest, sets: e.sets.map(s => newSet(s.type, s.w, s.r)) }))); } },
+      { label: 'Repetir este treino', fn: () => { closeAllModals(); startWorkout(w.name, w.exercises.map(e => ({ exId: e.exId, notes: e.notes, rest: e.rest, sets: e.sets.map(s => newSet(s.type, s.w, s.r)) })), w.routineId); } },
       { label: 'Salvar como rotina', fn: () => { S.routines.push({ id: uid(), name: w.name, exercises: w.exercises.map(e => ({ exId: e.exId, rest: e.rest, notes: e.notes || '', sets: e.sets.map(s => ({ type: s.type, w: s.w, r: s.r })) })) }); save(); closeAllModals(); render(); toast('Rotina criada'); } },
       { label: 'Apagar treino', danger: true, fn: () => { closeModal(); confirmBox('Apagar treino?', 'Isso não pode ser desfeito.', 'Apagar', () => { S.workouts = S.workouts.filter(x => x !== w); recomputeAllPRs(); save(); closeAllModals(); render(); }); } }
     ]);
@@ -1188,7 +1231,7 @@ const A = {
   },
   usePrev(el) {
     const ei = +el.dataset.e, si = +el.dataset.s;
-    const e = S.active.exercises[ei], p = prevFor(e.sets, si, lastSetsFor(e.exId));
+    const e = S.active.exercises[ei], p = prevFor(e.sets, si, lastSetsFor(e.exId, ctxOf(S.active)));
     if (!p) return;
     e.sets[si].w = p.w; e.sets[si].r = p.r; save(); render();
   },
@@ -1213,8 +1256,8 @@ const A = {
     const o = scopeObj(scope), e = o.exercises[ei];
     const after = () => { if (scope === 'active') { save(); render(); } else rerenderTopModal(); };
     const items = [
-      { label: 'Adicionar séries de aquecimento', fn: () => { closeModal(); addWarmups(e); after(); } },
-      { label: 'Calculadora de anilhas', fn: () => { closeModal(); const ws = e.sets.find(s => working(s) && s.w) || lastSetsFor(e.exId).find(s => working(s) && s.w); ui.plateKg = ws ? ws.w : 0; openModal(() => plateView(ui.plateKg)); } },
+      { label: 'Adicionar séries de aquecimento', fn: () => { closeModal(); addWarmups(e, scopeCtx(scope)); after(); } },
+      { label: 'Calculadora de anilhas', fn: () => { closeModal(); const ws = e.sets.find(s => working(s) && s.w) || lastSetsFor(e.exId, scopeCtx(scope)).find(s => working(s) && s.w); ui.plateKg = ws ? ws.w : 0; openModal(() => plateView(ui.plateKg)); } },
       { label: 'Trocar exercício', fn: () => { closeModal(); openPicker(ids => { if (ids[0]) { e.exId = ids[0]; e.sets.forEach(s => { s.pr = []; }); after(); } }); } }
     ];
     if (ei > 0) items.push({ label: 'Mover para cima', fn: () => { closeModal(); o.exercises.splice(ei - 1, 0, o.exercises.splice(ei, 1)[0]); after(); } });
@@ -1322,9 +1365,9 @@ const A = {
   confirmOk() { const fn = ui.confirmOk; closeModal(); fn && fn(); }
 };
 
-function addWarmups(e) {
+function addWarmups(e, ctx) {
   const first = e.sets.find(s => working(s) && s.w);
-  const prevFirst = lastSetsFor(e.exId).find(s => working(s) && s.w);
+  const prevFirst = lastSetsFor(e.exId, ctx).find(s => working(s) && s.w);
   const W = first ? first.w : prevFirst ? prevFirst.w : 0;
   if (!W) { toast('Coloque o peso da primeira série antes'); return; }
   const step = unit() === 'lb' ? 5 / KG_LB : 2.5;
@@ -1600,6 +1643,8 @@ try {
 
 /* ---------- início ---------- */
 if (S.active) ui.workoutOpen = true;
+// recordes passam a ser contados por rotina: refaz as marcações dos treinos já salvos
+if (S.workouts.length) { recomputeAllPRs(); save(); }
 if (S.active && S.active.rest) {
   if (S.active.rest.end > Date.now()) runRest(S.active.rest.end, S.active.rest.total);
   else delete S.active.rest;
