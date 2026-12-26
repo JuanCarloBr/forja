@@ -15,16 +15,16 @@ test('refeições do dia: café da manhã, almoço, lanche e jantar', () => {
 });
 
 test('estado vazio: sem metas, sem alimentos, sem dias', () => {
-  assert.deepEqual(C.estadoVazio(), { v: 1, metas: { kcal: null, p: null, c: null, g: null }, meus: [], dias: {} });
+  assert.deepEqual(C.estadoVazio(), { v: 1, metas: { kcal: null, p: null, c: null, g: null, pFator: null }, meus: [], dias: {} });
 });
 
 test('normalizar: dado ausente ou estranho vira estado vazio, dado bom é mantido', () => {
   assert.deepEqual(C.normalizar(null), C.estadoVazio());
   assert.deepEqual(C.normalizar('x'), C.estadoVazio());
-  const bom = { v: 1, metas: { kcal: 2000, p: 150, c: null, g: null }, meus: [{ id: 'a', nome: 'Pão', kcal: 250, p: 8, c: 50, g: 2 }], dias: { '2026-12-25': { almoco: [item(ARROZ, 150)] } } };
+  const bom = { v: 1, metas: { kcal: 2000, p: 150, c: null, g: null, pFator: null }, meus: [{ id: 'a', nome: 'Pão', kcal: 250, p: 8, c: 50, g: 2 }], dias: { '2026-12-25': { almoco: [item(ARROZ, 150)] } } };
   assert.deepEqual(C.normalizar(JSON.parse(JSON.stringify(bom))), bom);
   const torto = C.normalizar({ metas: { p: 120 }, meus: 'x', dias: [] });
-  assert.deepEqual(torto.metas, { kcal: null, p: 120, c: null, g: null });
+  assert.deepEqual(torto.metas, { kcal: null, p: 120, c: null, g: null, pFator: null });
   assert.deepEqual(torto.meus, []);
   assert.deepEqual(torto.dias, {});
 });
@@ -202,7 +202,7 @@ test('importar só adiciona: nada que já existe é apagado ou trocado', () => {
   assert.equal(r.itens, 2);
   assert.equal(r.alimentos, 1);
   assert.equal(r.metas, 1);
-  assert.deepEqual(r.estado.metas, { kcal: 2000, p: 160, c: null, g: null });
+  assert.deepEqual(r.estado.metas, { kcal: 2000, p: 160, c: null, g: null, pFator: null });
   assert.deepEqual(r.estado.meus.map(m => m.nome), ['Pão da padaria', 'Whey']);
   assert.equal(r.estado.meus[1].porcao, 30);
   assert.deepEqual(r.estado.dias['2026-12-25'].almoco.map(i => [i.id, i.gramas]), [['a1', 150], ['f1', 100]]);
@@ -223,7 +223,7 @@ test('importar recusa o backup dos treinos e arquivos sem dados da alimentação
   assert.throws(() => C.importar(est, [1, 2]), /Arquivo inválido/);
   assert.throws(() => C.importar(est, { foo: 1 }), /Arquivo inválido/);
   // um arquivo exportado e importado num aparelho vazio traz tudo
-  const cheio = { v: 1, metas: { kcal: 2000, p: 150, c: 250, g: 70 }, meus: [{ id: 'm2', nome: 'Whey', kcal: 400, p: 80, c: 10, g: 5 }], dias: { '2026-12-25': { cafe: [item(ARROZ, 100, 'a')] } } };
+  const cheio = { v: 1, metas: { kcal: 2000, p: 150, c: 250, g: 70, pFator: null }, meus: [{ id: 'm2', nome: 'Whey', kcal: 400, p: 80, c: 10, g: 5 }], dias: { '2026-12-25': { cafe: [item(ARROZ, 100, 'a')] } } };
   const r = C.importar(est, C.exportar(cheio, 0));
   assert.deepEqual(r.estado, cheio);
 });
