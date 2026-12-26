@@ -1,5 +1,5 @@
 // Alimentação: diário do dia com calorias e macros, separado dos treinos (localStorage "fit.comida.v1").
-// Estado: { v, metas: { kcal, p, c, g }, meus: [alimento], dias: { 'AAAA-MM-DD': { cafe, almoco, lanche, jantar } } }
+// Estado: { v, metas: { kcal, p, c, g, pFator }, meus: [alimento], dias: { 'AAAA-MM-DD': { cafe, almoco, lanche, jantar } } }
 // Alimento: { ref, nome, kcal, p, c, g } por 100 g (p = proteína, c = carboidrato, g = gordura, em gramas).
 // Registro no diário: o alimento copiado na hora + { id, gramas }, para o diário não mudar se a base mudar.
 // Funciona no navegador (window.Comida) e no Node (testes em tests/comida.test.js).
@@ -20,19 +20,24 @@
   ];
   const CHAVES = ['kcal', 'p', 'c', 'g'];
   const DIA = /^\d{4}-\d{2}-\d{2}$/;
+  // Proteína pelo peso: gramas por kg oferecidos; pFator null = meta manual.
+  const FATORES = [1.6, 1.8, 2.0, 2.2];
+  const FATOR_PADRAO = 1.8;
 
   const isObj = o => !!o && typeof o === 'object' && !Array.isArray(o);
   const n0 = v => (typeof v === 'number' && isFinite(v) ? v : 0);
   const arred = (v, d) => { const f = Math.pow(10, d); return Math.round(v * f) / f; };
   const okNum = v => typeof v === 'number' && isFinite(v) && v >= 0;
+  const okFator = v => okNum(v) && v >= 1 && v <= 3;
 
-  function estadoVazio() { return { v: 1, metas: { kcal: null, p: null, c: null, g: null }, meus: [], dias: {} }; }
+  function estadoVazio() { return { v: 1, metas: { kcal: null, p: null, c: null, g: null, pFator: null }, meus: [], dias: {} }; }
   // Garante a forma do estado lido do aparelho (sem perder campos desconhecidos).
   function normalizar(d) {
     const e = estadoVazio();
     if (!isObj(d)) return e;
     const out = Object.assign(e, d);
     out.metas = Object.assign(estadoVazio().metas, isObj(d.metas) ? d.metas : {});
+    if (!okFator(out.metas.pFator)) out.metas.pFator = null;
     if (!Array.isArray(out.meus)) out.meus = [];
     if (!isObj(out.dias)) out.dias = {};
     return out;
@@ -80,6 +85,30 @@
       out[k] = { valor, meta, frac: Math.min(1, valor / meta), bateu: valor >= meta };
     }
     return out;
+  }
+
+  /* ---------- proteína pelo peso ---------- */
+  // Meta em gramas por dia, de 5 em 5.
+  function metaProteina(pesoKg, fator) {
+    if (!(okNum(pesoKg) && pesoKg > 0 && okNum(fator) && fator > 0)) return null;
+    return Math.round(pesoKg * fator / 5) * 5;
+  }
+  // Registro de peso mais novo dos últimos `dias` dias; registros com data futura não contam.
+  function pesoRecente(body, agora, dias = 60) {
+    const desde = agora - dias * 86400000;
+    let r = null;
+    for (const x of body || []) {
+      if (!x || !(x.t >= desde && x.t <= agora) || !(okNum(x.kg) && x.kg > 0)) continue;
+      if (!r || x.t > r.t) r = { kg: x.kg, t: x.t };
+    }
+    return r;
+  }
+  // Metas que valem hoje: a proteína sai do peso quando há pFator e peso recente. Não altera o estado.
+  function metasEfetivas(estado, body, agora) {
+    const m = estado.metas;
+    const peso = m.pFator ? pesoRecente(body, agora) : null;
+    const pAuto = peso ? { kg: peso.kg, t: peso.t, fator: m.pFator } : null;
+    return { kcal: m.kcal, p: pAuto ? metaProteina(peso.kg, m.pFator) : m.p, c: m.c, g: m.g, pAuto };
   }
 
   /* ---------- busca ---------- */
@@ -184,6 +213,8 @@
       const v = isObj(dados.metas) ? dados.metas[k] : null;
       if (out.metas[k] == null && typeof v === 'number' && isFinite(v) && v > 0) { out.metas[k] = v; metas++; }
     }
+    const fator = isObj(dados.metas) ? dados.metas.pFator : null;
+    if (out.metas.pFator == null && okFator(fator)) { out.metas.pFator = fator; metas++; }
     for (const f of Array.isArray(dados.meus) ? dados.meus : []) {
       const a = limpo(f, false);
       if (a && !out.meus.some(m => m.id === a.id)) { out.meus.push(a); alimentos++; }
@@ -208,7 +239,8 @@
   }
 
   const API = { REFEICOES, MACROS, estadoVazio, normalizar, norm, diaKey, somaDias, rotuloDia, valores, totalRefeicao, totalDia,
-    progresso, buscar, recentes, repetir, porCem, validarAlimento, daTaco, exportar, importar };
+    progresso, buscar, recentes, repetir, porCem, validarAlimento, daTaco, exportar, importar,
+    FATORES, FATOR_PADRAO, metaProteina, pesoRecente, metasEfetivas };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else window.Comida = API;
 })();
