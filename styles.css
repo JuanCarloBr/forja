@@ -246,6 +246,7 @@ body:not(.in-workout):has(#activebar:not([hidden])) #restbar { bottom: calc(var(
 .exrow:active { background: var(--surface); }
 .exrow b { display: block; font-weight: 600; }
 .exrow small { display: block; font-size: 14px; }
+.exrow small b { display: inline; } /* números dentro da linha pequena (Recordes) seguem na mesma linha */
 .exrow.sel { background: var(--accent-soft); }
 .sheet .exrow { padding-left: 16px; padding-right: 16px; }
 .exrow-wrap { display: flex; align-items: center; border-bottom: 1px solid var(--line-soft); padding-right: 4px; }
