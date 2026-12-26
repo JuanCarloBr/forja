@@ -856,21 +856,111 @@ function finishWorkout(updateRoutine) {
   S.active = null; ui.workoutOpen = false; ui.tab = 'home';
   stopRest();
   save(); closeAllModals(); render(); scrollTo(0, 0);
-  const prs = wPrCount(done);
-  const askBackup = Date.now() - (S.lastBackup || 0) > 12 * 3600 * 1000;
-  const upd = updated ? ` Rotina “${updated}” atualizada.` : '';
-  const savedMsg = prs ? `Treino salvo, com ${prs} ${prs === 1 ? 'recorde' : 'recordes'}.` : 'Treino salvo.';
-  if (!askBackup) toast(savedMsg + upd, prs ? 'trophy' : 'check');
   // O navegador costuma aceitar depois que a pessoa usa o app; tenta de novo ao salvar um treino.
   if (ui.persisted !== true) requestPersist();
-  // Oferece guardar uma cópia agora (só some se o backup é de menos de 12 horas atrás)
-  if (askBackup) {
-    openModal(() => sheetHead('Treino salvo') + `<div class="pad stack">
-      ${prs ? `<p class="prtxt big-pr">${icon('trophy')}${prs} ${prs === 1 ? 'recorde novo' : 'recordes novos'} neste treino</p>` : ''}
-      ${upd ? `<p class="okc">${icon('check')}${esc(upd.trim())}</p>` : ''}
-      <p class="muted">Seus treinos ficam só neste aparelho. <b class="fg">Se você remover ou reinstalar o app, eles são apagados.</b> Guarde uma cópia no Drive ou no e-mail.</p>
-      <button class="btn primary block" data-a="exportData">Salvar backup agora</button>
-      <button class="btn ghost block" data-a="closeModal">Agora não</button></div>`);
+  openSummary(done, updated);
+}
+
+/* ---------- resumo depois do treino ---------- */
+// Janela que abre sempre ao concluir. As contas ficam em resumo.js; sem ele aparecem só os totais.
+function openSummary(done, updated) {
+  const ant = sortedWorkouts().find(x => x.id !== done.id && ctxOf(x) === ctxOf(done)) || null;
+  const r = window.Resumo ? window.Resumo.resumoTreino(done, ant) : {
+    volume: wVolume(done), series: wSetCount(done), duracaoMs: done.end - done.start,
+    volumeDeltaPct: null, seriesDelta: null, progrediu: [], recordes: []
+  };
+  const info = { done, r };
+  ui.summary = info;
+  const names = ids => ids.map(id => `<li>${esc(EX(id).name)}</li>`).join('');
+  const signed = v => (v > 0 ? '+' : v < 0 ? '−' : '') + fmtNum(Math.abs(v), 1);
+  const delta = (label, v, suffix) => v === null ? '' : `<div><dt>${label}</dt><dd class="num ${v > 0 ? 'up' : ''}">${signed(v)}${suffix}</dd></div>`;
+  openModal(() => {
+    // Oferece guardar uma cópia agora (só some se o backup é de menos de 12 horas atrás)
+    const askBackup = Date.now() - (S.lastBackup || 0) > 12 * 3600 * 1000;
+    const deltas = delta('Volume', r.volumeDeltaPct, '%') + delta('Séries', r.seriesDelta, '');
+    return sheetHead('Treino salvo') + `<div class="pad stack resumo">
+      <dl class="facts"><div><dt>Duração</dt><dd class="num">${fmtDur(r.duracaoMs)}</dd></div>
+        <div><dt>Volume</dt><dd class="num">${fmtVol(r.volume)}</dd></div><div><dt>Séries</dt><dd class="num">${r.series}</dd></div></dl>
+      ${!ant ? '<p class="muted">Primeira vez desta rotina</p>' : deltas ? `<section><h3>Comparado com a última vez</h3><dl class="facts two">${deltas}</dl></section>` : ''}
+      ${r.progrediu.length ? `<section><h3>Você progrediu em</h3><ul class="resumo-up">${names(r.progrediu)}</ul></section>` : ''}
+      ${r.recordes.length ? `<section><h3 class="prtxt big-pr">${icon('trophy')}${r.recordes.length === 1 ? 'Recorde' : 'Recordes'}</h3><ul>${names(r.recordes)}</ul></section>` : ''}
+      ${updated ? `<p class="okc">${icon('check')}${esc(`Rotina “${updated}” atualizada.`)}</p>` : ''}
+      ${askBackup ? `<p class="muted">Seus treinos ficam só neste aparelho. <b class="fg">Se você remover ou reinstalar o app, eles são apagados.</b> Guarde uma cópia no Drive ou no e-mail.</p>
+      <button class="btn primary block" data-a="exportData">Salvar backup agora</button>` : ''}
+      <button class="btn ${askBackup ? '' : 'primary'} block" data-a="shareSummary">Compartilhar resumo</button>
+      <button class="btn ghost block" data-a="closeModal">${askBackup ? 'Agora não' : 'Fechar'}</button></div>`;
+  });
+}
+// Dados do resumo já formatados, para a imagem e para o texto.
+function shareData({ done, r }) {
+  return {
+    nome: done.name || 'Treino', data: fmtDate(done.start, { day: 'numeric', month: 'long', year: 'numeric' }),
+    duracao: fmtDur(r.duracaoMs), volume: fmtVol(r.volume), series: r.series,
+    delta: r.volumeDeltaPct > 0 ? '+' + fmtNum(r.volumeDeltaPct, 1) + '% de volume' : '',
+    recordes: r.recordes.map(id => EX(id).name)
+  };
+}
+// Imagem do resumo. Feita na hora, sem esperar nada: o celular só abre a folha de compartilhar logo após o toque.
+function summaryImage(d) {
+  const css = getComputedStyle(document.documentElement);
+  const color = n => css.getPropertyValue(n).trim();
+  const names = d.recordes.slice(0, 6);
+  const c = document.createElement('canvas');
+  c.width = 1080; c.height = 1080 + (names.length ? 90 + (names.length + (d.recordes.length > 6 ? 1 : 0)) * 64 : 0);
+  const g = c.getContext('2d');
+  const text = (t, y, size, weight, col) => {
+    g.font = `${weight} ${size}px Archivo, system-ui, sans-serif`;
+    g.fillStyle = col; g.fillText(t, 80, y, c.width - 160);
+  };
+  g.fillStyle = color('--bg'); g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = color('--accent'); g.fillRect(80, 80, 96, 12);
+  text(d.nome, 210, 76, 800, color('--fg'));
+  text(d.data, 270, 36, 500, color('--muted'));
+  [['Duração', d.duracao], ['Volume', d.volume], ['Séries', String(d.series)]].forEach(([label, value], i) => {
+    const y = 390 + i * 190;
+    text(label, y, 34, 500, color('--muted'));
+    text(value, y + 100, 100, 800, color('--fg'));
+  });
+  if (d.delta) text(d.delta + ' que da última vez', 940, 36, 600, color('--up'));
+  let y = 1040;
+  if (names.length) {
+    text(d.recordes.length === 1 ? 'Recorde' : 'Recordes', y, 44, 800, color('--gold'));
+    for (const n of names) text(n, y += 64, 38, 500, color('--fg'));
+    if (d.recordes.length > 6) text(`e mais ${d.recordes.length - 6}`, y += 64, 34, 500, color('--muted'));
+  }
+  text('Fit Training', c.height - 60, 32, 700, color('--accent-text'));
+  const bytes = atob(c.toDataURL('image/png').split(',')[1]);
+  const buf = new Uint8Array(bytes.length);
+  for (let i = 0; i < bytes.length; i++) buf[i] = bytes.charCodeAt(i);
+  return new Blob([buf], { type: 'image/png' });
+}
+async function shareSummary() {
+  if (!ui.summary) return;
+  const d = shareData(ui.summary);
+  const touch = matchMedia('(pointer: coarse)').matches;
+  let blob = null;
+  try { blob = summaryImage(d); } catch (e) { /* sem imagem: vai o texto */ }
+  const name = `fit-training-resumo-${new Date(ui.summary.done.start).toISOString().slice(0, 10)}.png`;
+  try {
+    if (blob && touch) {
+      const file = new File([blob], name, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: d.nome }); return; }
+    }
+    if (blob) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      toast('Imagem baixada', 'check');
+      return;
+    }
+    const text = window.Resumo ? window.Resumo.textoResumo(d) : `${d.nome}: ${d.duracao}, ${d.volume}, ${d.series} séries`;
+    if (navigator.share) { await navigator.share({ title: d.nome, text }); return; }
+    await navigator.clipboard.writeText(text);
+    toast('Resumo copiado', 'check');
+  } catch (err) {
+    if (!err || err.name !== 'AbortError') toast('Não deu para compartilhar'); // AbortError: a pessoa cancelou
   }
 }
 
@@ -1566,6 +1656,7 @@ const A = {
       <button class="btn ghost block" data-a="closeModal">Continuar treinando</button></div>`);
   },
   doFinish(el) { finishWorkout(!!el.dataset.upd); },
+  shareSummary() { return shareSummary(); },
   discard() {
     const drop = () => { S.active = null; ui.workoutOpen = false; stopRest(); save(); render(); };
     // Início sem querer: se nenhuma série foi marcada, descarta direto, sem perguntar.
