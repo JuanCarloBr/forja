@@ -2,7 +2,7 @@
 
 Um app de musculação no estilo dos registradores de treino: rotinas, séries, timer de descanso, recordes e gráficos de progresso.
 É um app web instalável (PWA): funciona no navegador, pode ser instalado na tela inicial do celular e roda sem internet.
-Os dados ficam salvos só no aparelho (use **Perfil → Configurações → Exportar backup** de vez em quando).
+Os dados ficam salvos só no aparelho. Use **Perfil → Configurações → Exportar backup** de vez em quando; fotos e comida têm backup próprio (Perfil → Evolução e Comida → engrenagem).
 
 ## O que tem
 
@@ -16,6 +16,8 @@ Os dados ficam salvos só no aparelho (use **Perfil → Configurações → Expo
 - **Rotinas:** criar, editar, duplicar, começar; modelos prontos (Push/Pull/Legs, Superior/Inferior, Corpo inteiro); ao concluir, atualizar a rotina com os novos pesos.
 - **Biblioteca com 161 exercícios** em português, busca, filtro por músculo e exercícios personalizados. 158 têm foto de alguém fazendo o movimento (início e fim, alternando na tela do exercício). Fotos: [free-exercise-db](https://github.com/yuhonas/free-exercise-db), domínio público.
 - **Metas e recordes no Perfil:** meta de carga num exercício ou de treinos por semana, com barra de progresso; lista dos recordes de cada exercício.
+- **Fotos do físico todo mês (Perfil → Evolução):** até 3 fotos (frente, lado, costas), peso e medidas; lembrete depois de 30 dias; comparar duas datas lado a lado ou uma sobre a outra. As fotos ficam só no aparelho e têm backup próprio (Exportar/Importar fotos).
+- **Comida:** diário do dia com calorias, proteína, carboidrato e gordura por refeição, metas do dia, "Repetir ontem" e alimentos próprios. Base: Tabela Brasileira de Composição de Alimentos (TACO), 4ª edição revisada e ampliada, NEPA/Unicamp, 2011. Fica separada dos treinos e tem backup próprio.
 - **Progresso:** gráfico das últimas 12 semanas (duração, volume, séries, treinos), calendário do mês, séries por grupo muscular, sequência de semanas, histórico e gráfico de 1RM de cada exercício, peso corporal.
 - **Meus exercícios:** crie, edite e apague exercícios próprios, inclusive no meio do treino.
 - **Editar treinos salvos:** nome, data, duração, séries; os recordes são recalculados.
@@ -50,6 +52,8 @@ GitHub Pages, Netlify ou Cloudflare Pages. Depois, no celular:
 | `app.js` | Toda a lógica (telas, treino, gráficos, dados) |
 | `data.js` | Exercícios e modelos de rotina (fácil de editar) |
 | `styles.css` | Visual (tema escuro) |
-| `progressao.js`, `inicio.js`, `resumo.js`, `proxima.js`, `metas.js` | Regras de cada função (sugestão de carga, próximo treino, resumo, próxima série, metas), separadas para teste |
+| `progressao.js`, `inicio.js`, `resumo.js`, `proxima.js`, `metas.js`, `evolucao.js`, `comida.js` | Regras de cada função (sugestão de carga, próximo treino, resumo, próxima série, metas, fotos, comida), separadas para teste |
+| `evolucao-dados.js` | Guarda as fotos no aparelho (IndexedDB) e monta o backup delas |
+| `alimentos-taco.js` | Tabela TACO (kcal e macros por 100 g) |
 | `tests/` | Testes dessas regras: `node --test "tests/*.test.js"` |
 | `sw.js`, `manifest.webmanifest`, `icon*` | Instalação e funcionamento offline |
