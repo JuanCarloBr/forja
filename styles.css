@@ -618,3 +618,19 @@ body.in-workout:has(#restbar:not([hidden])) #toast-root { bottom: calc(186px + v
 /* configurações da comida e meus alimentos */
 .cfg-t { display: block; font-size: 17px; font-weight: 700; margin-bottom: 2px; }
 .nf-modo .seg { margin-top: 8px; }
+
+/* progressão do exercício: melhor série de agora x de N meses atrás, e o gráfico */
+.prog-periodo button { padding: 0 2px; font-size: 13px; }
+.prog { margin: 14px 0 0; padding: 14px 16px 2px; }
+.prog > p { margin: 0 0 12px; }
+.prog-par { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.prog-par > div { min-width: 0; }
+.prog-par > div + div { padding-left: 14px; border-left: 1px solid var(--line); }
+.prog-par small { display: block; font-size: 13px; }
+.prog-par b { display: block; margin-top: 2px; font-size: 21px; line-height: 1.2; overflow-wrap: anywhere; }
+.prog-par > div:first-child b { color: var(--muted); }
+.prog .facts { margin: 12px 0 0; border-bottom: 0; }
+.prog .facts.two > div { border-bottom: 0; }
+.prog .facts dd { font-size: 20px; }
+.prog dd.up { color: var(--up); } /* ganho em verde; queda fica neutra, nunca vermelha */
+.prog-tit { margin: 16px 0 2px; }

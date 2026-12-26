@@ -18,7 +18,7 @@ Os dados ficam salvos só no aparelho. Use **Perfil → Configurações → Expo
 - **Metas e recordes no Perfil:** meta de carga num exercício ou de treinos por semana, com barra de progresso; lista dos recordes de cada exercício.
 - **Fotos do físico todo mês (Perfil → Evolução):** até 3 fotos (frente, lado, costas), peso e medidas; lembrete depois de 30 dias; comparar duas datas lado a lado ou uma sobre a outra. As fotos ficam só no aparelho e têm backup próprio (Exportar/Importar fotos).
 - **Comida:** diário do dia com calorias, proteína, carboidrato e gordura por refeição, metas do dia, "Repetir ontem" e alimentos próprios. Base: Tabela Brasileira de Composição de Alimentos (TACO), 4ª edição revisada e ampliada, NEPA/Unicamp, 2011. Fica separada dos treinos e tem backup próprio.
-- **Progresso:** gráfico das últimas 12 semanas (duração, volume, séries, treinos), calendário do mês, séries por grupo muscular, sequência de semanas, histórico e gráfico de 1RM de cada exercício, peso corporal.
+- **Progresso:** gráfico das últimas 12 semanas (duração, volume, séries, treinos), calendário do mês, séries por grupo muscular, sequência de semanas, histórico de cada exercício com a progressão de carga, reps e 1RM (compara a melhor série de agora com a de 1, 3 ou 6 meses, 1 ano atrás ou do início), peso corporal.
 - **Meus exercícios:** crie, edite e apague exercícios próprios, inclusive no meio do treino.
 - **Editar treinos salvos:** nome, data, duração, séries; os recordes são recalculados.
 - **Conforto:** tela ligada durante o treino, botão voltar do celular fecha janelas, Enter pula do peso para as reps e marca a série.
@@ -52,7 +52,7 @@ GitHub Pages, Netlify ou Cloudflare Pages. Depois, no celular:
 | `app.js` | Toda a lógica (telas, treino, gráficos, dados) |
 | `data.js` | Exercícios e modelos de rotina (fácil de editar) |
 | `styles.css` | Visual (tema escuro) |
-| `progressao.js`, `inicio.js`, `resumo.js`, `proxima.js`, `metas.js`, `evolucao.js`, `comida.js` | Regras de cada função (sugestão de carga, próximo treino, resumo, próxima série, metas, fotos, comida), separadas para teste |
+| `progressao.js`, `inicio.js`, `resumo.js`, `proxima.js`, `metas.js`, `historico.js`, `evolucao.js`, `comida.js` | Regras de cada função (sugestão de carga, próximo treino, resumo, próxima série, metas, progressão do exercício, fotos, comida), separadas para teste |
 | `evolucao-dados.js` | Guarda as fotos no aparelho (IndexedDB) e monta o backup delas |
 | `comida-dados.js` | Guarda a alimentação no aparelho (IndexedDB), longe do espaço dos treinos |
 | `alimentos-taco.js` | Tabela TACO (kcal e macros por 100 g) |

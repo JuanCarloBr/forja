@@ -1220,6 +1220,48 @@ function pickRows() {
 }
 
 /* ---------- detalhes ---------- */
+// Progressão do exercício: a melhor série de agora contra a de N meses atrás, e o gráfico da métrica escolhida.
+// As contas ficam em historico.js; sem ele a tela mostra só o gráfico de 1RM, como antes.
+const HIST = window.Historico || null;
+const PERIODOS = [[1, '1 mês'], [3, '3 meses'], [6, '6 meses'], [12, '1 ano'], [0, 'Tudo']];
+function progressoHtml(hist) {
+  const p = HIST.progresso(hist.map(h => ({ t: h.w.start, sets: h.sets })), null);
+  if (!p) return '';
+  const semCarga = !p.treinos.some(h => h.melhor.w > 0); // só peso corporal: compara as reps
+  const metricas = semCarga ? [['reps', 'Reps']] : [['carga', 'Carga'], ['reps', 'Reps'], ['1rm', '1RM']];
+  const m = metricas.some(([k]) => k === ui.exMetrica) ? ui.exMetrica : metricas[0][0];
+  const meses = PERIODOS.some(([k]) => k === ui.exPeriodo) ? ui.exPeriodo : 3;
+  const corte = new Date(); corte.setMonth(corte.getMonth() - meses);
+  const q = meses ? HIST.progresso(hist.map(h => ({ t: h.w.start, sets: h.sets })), corte.getTime()) : p;
+  const ano = new Date().getFullYear();
+  const dia = t => fmtDate(t, new Date(t).getFullYear() === ano ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' });
+  const serie = x => semCarga || !x.w ? `${x.r} reps` : `${fmtW(x.w)} ${unit()} × ${x.r}`;
+  const sinal = (v, casas, suf) => Math.abs(v) < 0.005 ? 'igual' : (v > 0 ? '+' : '−') + fmtNum(Math.abs(v), casas) + suf;
+  let cmp = '<p class="muted">Faça este exercício mais uma vez para comparar.</p>';
+  if (q.antes) {
+    const a = q.antes, b = q.agora, difs = [];
+    if (!semCarga) difs.push(['Carga', toDisp(b.w) - toDisp(a.w), 2, ' ' + unit()]);
+    difs.push(['Reps', b.r - a.r, 0, '']);
+    if (!semCarga && a.e1rm) difs.push(['1RM est.', (b.e1rm / a.e1rm - 1) * 100, 0, '%']);
+    else difs.push(['Treinos', q.treinos.length, 0, '']); // treinos no período, contando os dois comparados
+    const fatos = difs.map(([k, v, c, s]) => k === 'Treinos'
+      ? `<div><dt>Treinos</dt><dd class="num">${v}</dd></div>`
+      : `<div><dt>${k}</dt><dd class="num ${v > 0.005 ? 'up' : ''}">${sinal(v, c, s)}</dd></div>`).join('');
+    cmp = `<div class="prog-par">
+        <div><small class="muted">${dia(a.t)}</small><b class="num">${serie(a)}</b></div>
+        <div><small class="muted">${dia(b.t)}</small><b class="num">${serie(b)}</b></div></div>
+      <dl class="facts${difs.length === 3 ? '' : ' two'}">${fatos}</dl>`;
+  }
+  const titulo = { carga: 'Carga da melhor série', reps: 'Reps da melhor série', '1rm': '1RM estimado' }[m];
+  const pts = HIST.pontos(q.treinos, m).map(x => ({ x: x.x, y: m === 'reps' ? x.y : round1(toDisp(x.y)) }));
+  const fmtY = m === 'reps' ? v => fmtNum(v, 0) + ' reps' : v => fmtNum(v) + ' ' + unit();
+  return `<h3 class="sec">Progressão</h3>
+    <div class="seg prog-periodo">${PERIODOS.map(([k, l]) => `<button class="${k === meses ? 'on' : ''}" data-a="exPeriodo" data-v="${k}">${l}</button>`).join('')}</div>
+    <section class="card prog">${cmp}</section>
+    ${metricas.length > 1 ? `<div class="seg">${metricas.map(([k, l]) => `<button class="${k === m ? 'on' : ''}" data-a="exMetrica" data-v="${k}">${l}</button>`).join('')}</div>` : ''}
+    <p class="prog-tit muted small">${titulo}</p>
+    <div class="prog-chart">${lineChart(pts, fmtY)}</div>`;
+}
 function exDetailView(id) {
   const ex = EX(id);
   // escolha da rotina: cada uma tem seus números; "Todas" junta tudo
@@ -1244,7 +1286,7 @@ function exDetailView(id) {
       <div><dt>Melhor série em volume</dt><dd class="num">${rec.bestVol ? fmtVol(rec.bestVol) : '—'}</dd></div>
       <div><dt>Treinos</dt><dd class="num">${rec.sessions}</dd></div>
     </dl>
-    ${isReps && !rec.maxW ? '' : `<h3 class="sec">1RM estimado por treino</h3>${lineChart(pts, v => fmtNum(v) + ' ' + unit())}`}
+    ${HIST ? progressoHtml(hist) : isReps && !rec.maxW ? '' : `<h3 class="sec">1RM estimado por treino</h3>${lineChart(pts, v => fmtNum(v) + ' ' + unit())}`}
     <h3 class="sec">Histórico</h3>
     ${hist.length ? hist.slice(0, 20).map(h => `<div class="card hist"><b>${esc(h.w.name)}</b> <small class="muted">${fmtDate(h.w.start)}</small>
       <ol>${h.sets.map(s => `<li class="${s.type === 'W' ? 'muted' : ''}">${s.type === 'W' ? 'Aquec.: ' : ''}${isReps && !s.w ? '' : fmtW(s.w || 0) + ' ' + unit() + ' × '}${s.r || 0}${isReps && !s.w ? ' reps' : ''}${s.pr && s.pr.length ? ` <span class="prtxt" title="Recorde">${icon('trophy')}</span>` : ''}</li>`).join('')}</ol></div>`).join('')
@@ -1493,6 +1535,8 @@ const A = {
   // data-ctx="*": abre em "Todas" (Recordes mostra o máximo de todas as rotinas)
   exDetail(el) { const id = el.dataset.id, c = el.dataset.ctx; ui.detailCtx = c === '*' ? '' : c || exContexts(id)[0] || ''; openModal(() => exDetailView(id)); },
   detailCtx(el) { ui.detailCtx = el.dataset.ctx; rerenderTopModal(); },
+  exMetrica(el) { ui.exMetrica = el.dataset.v; rerenderTopModal(); },
+  exPeriodo(el) { ui.exPeriodo = +el.dataset.v; rerenderTopModal(); },
   workoutDetail(el) { const id = el.dataset.id; openModal(() => workoutDetailView(id)); },
   workoutMenu(el) {
     const w = S.workouts.find(x => x.id === el.dataset.id);
