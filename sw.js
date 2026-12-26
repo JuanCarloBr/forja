@@ -1,6 +1,6 @@
 // Guarda o app para funcionar sem internet.
 // Abre na hora com a cópia salva e busca a versão nova em segundo plano (vale na próxima abertura).
-const CACHE = 'forja-v23';
+const CACHE = 'forja-v24';
 // Fotos dos exercícios: cache separado que sobrevive às atualizações do app.
 const IMG_CACHE = 'forja-img-v1';
 const ASSETS = ['./', 'index.html', 'styles.css', 'data.js', 'progressao.js', 'inicio.js', 'metas.js', 'historico.js', 'proxima.js', 'resumo.js', 'evolucao.js', 'evolucao-dados.js', 'comida.js', 'comida-dados.js', 'alimentos-taco.js', 'nuvem.js', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'fonts/archivo-latin.woff2', 'fonts/archivo-latin-ext.woff2'];

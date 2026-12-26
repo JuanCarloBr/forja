@@ -2711,6 +2711,7 @@ Object.assign(A, {
     const c = NUV && nuvemCfg();
     if (!c) return;
     const qtd = S.workouts.length, la = c.enviado && c.enviado.treinos ? c.enviado.treinos.qtd : null;
+    if (!qtd && !(SC && Object.keys(SC.dias).length)) { toast('Nada para enviar: este aparelho ainda não tem treinos nem comida.'); return; }
     const vai = async forcar => {
       const a = await nuvemEnviar('treinos', { forcar, avisar: true }), b = await nuvemEnviar('comida', { avisar: true });
       if (a || b) toast('Enviado para a nuvem', 'check');
