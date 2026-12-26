@@ -382,20 +382,36 @@ function workoutCard(w) {
 function viewHome() {
   const ws = sortedWorkouts();
   const head = `<header class="head"><div class="brand"><span class="logo"><svg class="logo-svg" viewBox="0 0 512 512" aria-hidden="true"><g fill="#fff" stroke="#000" stroke-width="10" stroke-linejoin="round"><rect x="96" y="176" width="48" height="160" rx="14"/><rect x="368" y="176" width="48" height="160" rx="14"/><rect x="148" y="146" width="56" height="220" rx="16"/><rect x="308" y="146" width="56" height="220" rx="16"/><rect x="200" y="236" width="112" height="40" rx="8"/></g></svg></span><div><h1>Fit Training</h1><small>${homeLine(ws)}</small></div></div></header>`;
-  const start = S.active ? '' : `<button class="btn primary block big" data-a="tab" data-id="train">${icon('plus')} Começar treino</button>`;
+  const next = nextCard();
+  const start = S.active ? '' : next
+    ? `<button class="btn block big" data-a="tab" data-id="train">Escolher outro treino</button>`
+    : `<button class="btn primary block big" data-a="tab" data-id="train">${icon('plus')} Começar treino</button>`;
   if (!ws.length) {
-    return head + `<section class="empty">
+    return head + next + `<section class="empty">
       <div class="empty-ic">${icon('train')}</div>
       <h2>Nenhum treino salvo</h2>
       <p class="muted">Comece um treino vazio ou escolha uma rotina. Cada treino que você concluir aparece aqui.</p>
-      <button class="btn primary" data-a="startEmpty">Começar treino vazio</button>
+      <button class="btn${next ? '' : ' primary'}" data-a="startEmpty">Começar treino vazio</button>
       <button class="btn ghost" data-a="seedDemo">Carregar dados de exemplo</button>
     </section>`;
   }
-  return head + backupReminder() + weekStrip() + start + `
+  return head + next + backupReminder() + weekStrip() + start + `
     <h2 class="sec">Histórico</h2>
     <section class="rows">${ws.slice(0, ui.histLimit).map(workoutCard).join('')}</section>
     ${ws.length > ui.histLimit ? `<button class="btn block" data-a="moreHistory">Ver mais treinos (${ws.length - ui.histLimit})</button>` : ''}`;
+}
+
+// Cartão com a próxima rotina da lista; some durante um treino ou sem rotinas.
+function nextCard() {
+  const r = !S.active && window.Inicio.nextRoutine(S.routines, S.workouts);
+  if (!r) return '';
+  const last = window.Inicio.ultimaVez(r.id, S.workouts);
+  const when = window.Inicio.quando(last === null ? null : window.Inicio.diasDesde(last, Date.now()));
+  const n = r.exercises.length;
+  return `<section class="card next-card"><small class="muted">Próximo treino</small>
+    <h2>${esc(r.name)}</h2>
+    <p class="muted"><span class="num">${n}</span> ${n === 1 ? 'exercício' : 'exercícios'} · ${last === null ? when : `feito ${when}`}</p>
+    <button class="btn primary block big" data-a="startRoutine" data-id="${esc(r.id)}">Começar</button></section>`;
 }
 
 // Linha de baixo do título: o último treino e a sequência de semanas, em vez de uma saudação.
@@ -424,9 +440,9 @@ function weekStrip() {
 function backupReminder() {
   const now = Date.now();
   if (!S.workouts.length || now - (S.lastBackup || 0) < 7 * DAY || now < (S.backupSnooze || 0)) return '';
-  return `<section class="card remind"><b>Hora de fazer um backup</b>
-    <p class="muted">${S.lastBackup ? 'Seu último backup tem mais de 1 semana.' : 'Você ainda não fez nenhum backup dos seus treinos.'} Guarde o arquivo no Drive ou no e-mail. <b class="fg">Se você remover ou reinstalar o app, os treinos são apagados.</b></p>
-    <div class="row gap"><button class="btn primary grow" data-a="exportData">Fazer backup</button><button class="btn" data-a="backupLater">Depois</button></div></section>`;
+  return `<section class="backup-line">
+    <p class="muted">${S.lastBackup ? 'Backup com mais de 1 semana.' : 'Sem backup ainda.'} <b class="fg">Remover ou reinstalar o app apaga os treinos.</b></p>
+    <div class="row gap"><button class="btn small" data-a="exportData">Fazer backup</button><button class="btn small ghost" data-a="backupLater">Depois</button></div></section>`;
 }
 
 /* ---------- Treinar ---------- */
