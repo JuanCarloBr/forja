@@ -111,10 +111,42 @@
     return POSES.filter(p => a.fotos[p] && b.fotos[p]);
   }
 
+  // Ao abrir "Comparar": a foto mais nova e a mais antiga que tem uma pose igual a ela.
+  function parParaComparar(checkins) {
+    const fotos = (checkins || []).filter(temFoto).sort((a, b) => a.t - b.t);
+    if (fotos.length < 2) return null;
+    const agora = fotos[fotos.length - 1];
+    const antes = fotos.find(c => c !== agora && posesEmComum(c, agora).length) || fotos[0];
+    return { antes, agora, pose: posesEmComum(antes, agora)[0] || null };
+  }
+
+  // Campo de data do registro ('AAAA-MM-DD'). Hoje (ou vazio): agora. Dia passado: meio-dia daquele dia.
+  // null: data no futuro ou que não existe.
+  function momentoDoRegistro(texto, agora) {
+    if (agora === undefined) agora = Date.now();
+    const s = String(texto ?? '').trim();
+    if (!s) return agora;
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+    if (!m) return null;
+    const d = new Date(+m[1], +m[2] - 1, +m[3]);
+    if (d.getFullYear() !== +m[1] || d.getMonth() !== +m[2] - 1 || d.getDate() !== +m[3]) return null;
+    const t = d.getTime(), hoje = inicioDoDia(agora);
+    if (t > hoje) return null;
+    return t === hoje ? agora : t + 12 * 3600000;
+  }
+
+  // "25 dez. 2026": cabe embaixo da miniatura.
+  function rotuloCurto(t) {
+    const d = new Date(t);
+    const mes = d.toLocaleDateString('pt-BR', { month: 'short' }).replace(/\.?$/, '.');
+    return `${d.getDate()} ${mes} ${d.getFullYear()}`;
+  }
+
   const E = {
     POSES, MEDIDAS, LIMITE_DIAS, TIPO_BACKUP,
     diasDesde, precisaLembrete, textoLembrete, tamanhoReduzido, temFoto,
-    lerNumero, lerMedidas, mesclar, checkinsDoBackup, posesEmComum
+    lerNumero, lerMedidas, mesclar, checkinsDoBackup, posesEmComum, parParaComparar,
+    momentoDoRegistro, rotuloCurto
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = E;
   else window.Evolucao = E;

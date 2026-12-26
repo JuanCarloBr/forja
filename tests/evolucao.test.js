@@ -97,6 +97,32 @@ test('backup das fotos: só aceita o arquivo de fotos e deixa de fora o que não
   assert.equal(E.checkinsDoBackup({ tipo: E.TIPO_BACKUP }), null);
 });
 
+test('data do registro: hoje é agora; dia passado fica ao meio-dia; futuro ou inválida não vale', () => {
+  const agora = dia(2026, 12, 25, 9);
+  assert.equal(E.momentoDoRegistro('2026-12-25', agora), agora);
+  assert.equal(E.momentoDoRegistro('', agora), agora);
+  assert.equal(E.momentoDoRegistro('2026-12-01', agora), dia(2026, 12, 1, 12));
+  assert.equal(E.momentoDoRegistro('2026-12-26', agora), null);
+  assert.equal(E.momentoDoRegistro('2026-02-30', agora), null);
+  assert.equal(E.momentoDoRegistro('25/12/2026', agora), null);
+});
+
+test('rótulo curto da linha do tempo', () => {
+  assert.equal(E.rotuloCurto(dia(2026, 12, 25)), '25 dez. 2026');
+  assert.equal(E.rotuloCurto(dia(2027, 5, 3)), '3 mai. 2027');
+});
+
+test('comparar: começa pela foto mais antiga que tem a mesma pose da mais nova', () => {
+  const c = (id, t, ...poses) => ({ id, t, fotos: Object.fromEntries(poses.map(p => [p, 1])) });
+  const ids = r => r && { antes: r.antes.id, agora: r.agora.id, pose: r.pose };
+  const lista = [c('nov', 3, 'frente'), c('set', 1, 'costas'), c('out', 2, 'lado', 'frente'), { id: 'peso', t: 4, kg: 80, fotos: {} }];
+  assert.deepEqual(ids(E.parParaComparar(lista)), { antes: 'out', agora: 'nov', pose: 'frente' });
+  // nenhuma pose em comum: as duas datas mesmo assim, sem pose
+  assert.deepEqual(ids(E.parParaComparar([c('b', 2, 'frente'), c('a', 1, 'costas')])), { antes: 'a', agora: 'b', pose: null });
+  assert.equal(E.parParaComparar([c('a', 1, 'frente'), { id: 'p', t: 2, fotos: {} }]), null);
+  assert.equal(E.parParaComparar([]), null);
+});
+
 test('comparar: poses que as duas datas têm', () => {
   const a = { fotos: { frente: 1, lado: 1 } }, b = { fotos: { lado: 1, costas: 1, frente: null } };
   assert.deepEqual(E.posesEmComum(a, b), ['lado']);

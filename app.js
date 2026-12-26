@@ -544,6 +544,7 @@ function viewProfile() {
     ${weeklyChart()}
     ${calendar()}
     ${muscleSets()}
+    ${evolucaoSection()}
     ${bodySection()}`;
 }
 
@@ -1503,6 +1504,333 @@ function defaultWorkoutName() {
   const h = new Date().getHours();
   return h < 12 ? 'Treino da manhã' : h < 18 ? 'Treino da tarde' : 'Treino da noite';
 }
+
+/* ---------- Evolução: fotos do físico, peso e medidas todo mês (aba Perfil) ---------- */
+// As fotos ficam só neste aparelho, no IndexedDB (evolucao-dados.js), nunca em S nem no localStorage.
+// As regras (lembrete de 30 dias, medidas, backup) ficam em evolucao.js. Do registro, só o peso vai
+// para S: entra no peso corporal, um por dia, como o botão "Registrar" faz.
+const EVO = window.Evolucao || null, EVD = window.EvolucaoDados || null; // sem eles, o Perfil avisa e o resto segue
+const EVO_POSE = { frente: 'Frente', lado: 'Lado', costas: 'Costas' };
+const EVO_MEDIDA = { cintura: 'Cintura', peito: 'Peito', braco: 'Braço', coxa: 'Coxa' };
+ICON.camera = '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/>';
+// lista: registros do mais novo para o mais antigo (null até carregar). urls: endereços locais das fotos já abertas.
+ui.evo = { lista: null, erro: false, carregando: false, urls: new Map() };
+
+const evoData = t => fmtDate(t, { day: 'numeric', month: 'short', year: 'numeric' });
+const evoHoje = () => toLocalInput(Date.now()).slice(0, 10);
+const evoNoTopo = fn => ui.modals[ui.modals.length - 1] === fn;
+const evoComFoto = () => (ui.evo.lista || []).filter(EVO.temFoto);
+const evoAchar = id => (ui.evo.lista || []).find(c => c.id === id);
+function evoOrdenar() { ui.evo.lista.sort((a, b) => b.t - a.t); }
+function evoCarregar() {
+  if (!EVO || !EVD || ui.evo.carregando) return;
+  ui.evo.carregando = true; ui.evo.erro = false;
+  EVD.listar()
+    .then(l => { ui.evo.lista = l; evoOrdenar(); })
+    .catch(() => { ui.evo.erro = true; })
+    .finally(() => { ui.evo.carregando = false; evoRedesenhar(); });
+}
+// Redesenha só a seção, sem apagar o que está sendo digitado no resto do Perfil.
+function evoRedesenhar() { const el = $('#evo'); if (el) el.outerHTML = evolucaoSection(); }
+// Endereço local (blob:) de uma foto guardada: criado uma vez e reaproveitado a cada redesenho.
+function evoUrl(c, pose) {
+  const k = c.id + ':' + pose, b = c.fotos && c.fotos[pose];
+  if (!ui.evo.urls.has(k)) {
+    if (!(b instanceof Blob)) return '';
+    ui.evo.urls.set(k, URL.createObjectURL(b));
+  }
+  return ui.evo.urls.get(k);
+}
+function evoSoltar(id) {
+  for (const p of EVO.POSES) {
+    const k = id + ':' + p, u = ui.evo.urls.get(k);
+    if (u) { URL.revokeObjectURL(u); ui.evo.urls.delete(k); }
+  }
+}
+
+function evolucaoSection() {
+  const head = '<div class="card-title"><b>Evolução</b>';
+  const box = body => `<section class="card evo" id="evo" aria-label="Evolução">${body}</section>`;
+  if (!EVO || !EVD) return box(`${head}</div><p class="muted">Não foi possível carregar a parte de fotos. Feche e abra o app de novo com internet.</p>`);
+  if (ui.evo.erro) return box(`${head}</div>
+    <p class="evo-aviso">${icon('camera')}<span>Não foi possível abrir as fotos neste aparelho.</span></p>
+    <p class="muted small">No modo anônimo do navegador as fotos não podem ser guardadas. O resto do app continua funcionando.</p>
+    <button class="btn block" data-a="evoTentar">Tentar de novo</button>`);
+  if (!ui.evo.lista) { evoCarregar(); return box(`${head}</div><p class="muted small">Carregando fotos…</p>`); }
+  const lista = ui.evo.lista, fotos = evoComFoto(), ultima = fotos[0];
+  const aviso = EVO.textoLembrete(fotos, Date.now());
+  const linha = lista.map(c => {
+    const capa = EVO.POSES.find(p => c.fotos && c.fotos[p] instanceof Blob);
+    const n = EVO.POSES.filter(p => c.fotos && c.fotos[p]).length;
+    return `<button class="evo-tile" data-a="evoVer" data-id="${esc(c.id)}" aria-label="Registro de ${evoData(c.t)}">
+      <span class="evo-mini">${capa ? `<img src="${evoUrl(c, capa)}" alt="" loading="lazy" decoding="async" draggable="false">` : icon('camera')}${n > 1 ? `<i class="num">${n}</i>` : ''}</span>
+      <b class="num">${EVO.rotuloCurto(c.t)}</b>${c.kg ? `<small class="muted num">${fmtW(c.kg)} ${unit()}</small>` : ''}</button>`;
+  }).join('');
+  return box(`${head}${ultima ? `<span class="muted">Última foto: <b class="fg">${evoData(ultima.t)}</b></span>` : ''}</div>
+    ${aviso ? `<p class="evo-aviso">${icon('camera')}<span>${aviso}</span></p>` : ''}
+    ${lista.length ? '' : '<p class="muted small">Uma vez por mês, tire fotos de frente, de lado e de costas, no mesmo lugar e com a mesma luz. Peso e medidas são opcionais.</p>'}
+    <button class="btn primary block" data-a="evoNova">${icon('plus')} Nova foto do mês</button>
+    ${lista.length ? `<div class="evo-linha">${linha}</div>` : ''}
+    ${fotos.length > 1 ? '<button class="btn block evo-comparar" data-a="evoComparar">Comparar fotos</button>' : ''}
+    <div class="evo-acoes">
+      ${lista.length ? '<button class="btn" data-a="evoExportar">Exportar fotos</button>' : ''}
+      <label class="btn">Importar fotos<input class="evo-arquivo" type="file" accept="application/json,.json" data-f="evoimport"></label>
+    </div>
+    <p class="muted small evo-nota">As fotos ficam só neste aparelho e não entram no backup dos treinos. <b class="fg">Remover ou reinstalar o app apaga as fotos também.</b> Use Exportar fotos para guardar uma cópia.</p>`);
+}
+
+// Janela "Nova foto do mês": ui.evoForm guarda o que foi escolhido e digitado (as fotos já reduzidas).
+function evoNovoForm() {
+  evoLimparForm();
+  ui.evoForm = { data: evoHoje(), kg: '', medidas: {}, fotos: {}, preparando: {}, salvando: false };
+}
+// Solta as prévias de um registro que ficou sem salvar.
+function evoLimparForm() {
+  const f = ui.evoForm;
+  if (f) for (const p in f.fotos) URL.revokeObjectURL(f.fotos[p].url);
+  ui.evoForm = null;
+}
+function evoSlot(p) {
+  const f = ui.evoForm, foto = f && f.fotos[p], nome = EVO_POSE[p], low = nome.toLowerCase();
+  const dentro = foto ? `<img src="${foto.url}" alt="Foto de ${low}">` : f && f.preparando[p] ? '<span class="muted small">Preparando…</span>' : icon('camera');
+  return `<div class="evo-slot" data-pose="${p}">
+    <label class="evo-foto${foto ? ' on' : ''}">${dentro}<span class="evo-pose">${nome}</span>
+      <input class="evo-arquivo" type="file" accept="image/*" data-f="evofoto" data-pose="${p}"></label>
+    ${foto ? `<button class="icon-btn evo-tirar" data-a="evoTirar" data-pose="${p}" aria-label="Remover a foto de ${low}">${icon('close')}</button>` : ''}</div>`;
+}
+// Troca só o quadro da foto (sem redesenhar a janela, para não fechar o teclado de quem está digitando).
+function evoAtualizarSlot(p) { const el = $(`#modal-root .evo-slot[data-pose="${p}"]`); if (el) el.outerHTML = evoSlot(p); }
+function evoFormView() {
+  const f = ui.evoForm;
+  if (!f) return sheetHead('Nova foto do mês') + '<p class="pad muted">Abra de novo pelo Perfil.</p>';
+  return sheetHead('Nova foto do mês', `<button class="btn primary small evo-salvar" data-a="evoSalvar" ${f.salvando ? 'disabled' : ''}>Salvar</button>`) + `<div class="pad stack">
+    <p class="muted small">Tudo é opcional. Tire as fotos no mesmo lugar e com a mesma luz todo mês para comparar melhor.</p>
+    <div class="evo-slots">${EVO.POSES.map(evoSlot).join('')}</div>
+    <div class="grid2 fields">
+      <label class="field"><span>Data</span><input class="input" type="date" value="${esc(f.data)}" max="${evoHoje()}" data-f="evodata"></label>
+      <label class="field"><span>Peso (${unit()})</span><input class="input" inputmode="decimal" placeholder="Opcional" value="${esc(f.kg)}" data-f="evokg" autocomplete="off"></label>
+      ${EVO.MEDIDAS.map(k => `<label class="field"><span>${EVO_MEDIDA[k]} (cm)</span><input class="input" inputmode="decimal" placeholder="Opcional" value="${esc(f.medidas[k] || '')}" data-f="evom" data-k="${k}" autocomplete="off"></label>`).join('')}
+    </div>
+    <p class="muted small">O peso também entra no seu registro de peso corporal.</p>
+  </div>`;
+}
+// Foto escolhida (câmera ou galeria): reduzida no aparelho antes de aparecer no quadro.
+async function evoEscolherFoto(el) {
+  const f = ui.evoForm, p = el.dataset.pose, file = el.files && el.files[0];
+  el.value = ''; // permite escolher a mesma foto de novo
+  if (!f || !file || !EVO.POSES.includes(p)) return;
+  f.preparando[p] = true; evoAtualizarSlot(p);
+  try {
+    const blob = await EVD.comprimir(file);
+    if (f.fotos[p]) URL.revokeObjectURL(f.fotos[p].url);
+    f.fotos[p] = { blob, url: URL.createObjectURL(blob) };
+  } catch (err) { toast('Não foi possível usar essa foto. Tente outra.'); }
+  delete f.preparando[p];
+  if (ui.evoForm === f) evoAtualizarSlot(p);
+  else if (f.fotos[p]) URL.revokeObjectURL(f.fotos[p].url); // a janela foi fechada nesse meio tempo
+}
+
+function evoVerView() {
+  const c = evoAchar(ui.evoVer);
+  if (!c) return sheetHead('Registro') + '<p class="pad muted">Registro não encontrado.</p>';
+  const dados = [];
+  if (c.kg) dados.push(['Peso', fmtW(c.kg) + ' ' + unit()]);
+  for (const k of EVO.MEDIDAS) if (c.medidas && c.medidas[k]) dados.push([EVO_MEDIDA[k], fmtNum(c.medidas[k]) + ' cm']);
+  const poses = EVO.POSES.filter(p => c.fotos && c.fotos[p] instanceof Blob);
+  return sheetHead(evoData(c.t)) + `<div class="pad">
+    ${dados.length ? `<dl class="facts two">${dados.map(([k, v]) => `<div><dt>${k}</dt><dd class="num">${v}</dd></div>`).join('')}</dl>` : ''}
+    ${poses.map(p => `<figure class="evo-grande"><img src="${evoUrl(c, p)}" alt="Foto de ${EVO_POSE[p].toLowerCase()}, ${evoData(c.t)}"><figcaption class="muted">${EVO_POSE[p]}</figcaption></figure>`).join('')
+      || '<p class="muted">Sem fotos neste registro.</p>'}
+    <button class="btn danger-ghost block" data-a="evoApagar" data-id="${esc(c.id)}">${icon('trash')} Apagar registro</button>
+  </div>`;
+}
+
+// Comparar: duas datas, a mesma pose, lado a lado e uma sobre a outra com a régua.
+function evoCompararView() {
+  const k = ui.evoCmp, fotos = evoComFoto();
+  const a = k && evoAchar(k.antes), b = k && evoAchar(k.agora);
+  if (!a || !b || fotos.length < 2) return sheetHead('Comparar fotos') + '<p class="pad muted">Você precisa de fotos em duas datas.</p>';
+  const comum = EVO.posesEmComum(a, b);
+  const opcoes = sel => fotos.map(c => `<option value="${esc(c.id)}" ${c.id === sel ? 'selected' : ''}>${evoData(c.t)}</option>`).join('');
+  const legenda = (nome, c) => `${nome}: ${evoData(c.t)}${c.kg ? ', ' + fmtW(c.kg) + ' ' + unit() : ''}`;
+  let fotosHtml = '<p class="muted">Essas duas datas não têm foto da mesma pose. Escolha outra data.</p>';
+  if (comum.includes(k.pose)) {
+    const ua = evoUrl(a, k.pose), ub = evoUrl(b, k.pose);
+    fotosHtml = `<div class="evo-par">
+        <figure><img src="${ua}" alt="Antes, ${evoData(a.t)}"><figcaption class="muted">${legenda('Antes', a)}</figcaption></figure>
+        <figure><img src="${ub}" alt="Agora, ${evoData(b.t)}"><figcaption class="muted">${legenda('Agora', b)}</figcaption></figure></div>
+      <h3 class="sec">Uma sobre a outra</h3>
+      <div class="evo-sobre" id="evosobre" style="--x:${k.x}%"><img src="${ua}" alt=""><img class="evo-agora" src="${ub}" alt="">
+        <i class="evo-regua"></i><span class="evo-tag antes">Antes</span><span class="evo-tag agora">Agora</span></div>
+      <input class="evo-range" type="range" min="0" max="100" step="1" value="${k.x}" data-f="evocmp" aria-label="Régua: arraste para mostrar mais da foto de antes ou da de agora">`;
+  }
+  return sheetHead('Comparar fotos') + `<div class="pad">
+    <div class="grid2 fields">
+      <label class="field"><span>Antes</span><select class="input" data-f="evoantes">${opcoes(k.antes)}</select></label>
+      <label class="field"><span>Agora</span><select class="input" data-f="evoagora">${opcoes(k.agora)}</select></label></div>
+    <div class="chips wrap">${EVO.POSES.map(p => `<button class="chip ${p === k.pose ? 'on' : ''}" data-a="evoPose" data-p="${p}" ${comum.includes(p) ? '' : 'disabled'}>${EVO_POSE[p]}</button>`).join('')}</div>
+    ${fotosHtml}
+  </div>`;
+}
+
+// Backup só das fotos: um arquivo separado do backup dos treinos.
+function evoExportView() {
+  const j = ui.evoExp || {}, n = (ui.evo.lista || []).length;
+  const tam = b => b < 1048576 ? Math.max(1, Math.round(b / 1024)) + ' KB' : fmtNum(b / 1048576, 1) + ' MB';
+  const estado = j.erro ? '<p>Não foi possível preparar o arquivo. Feche e tente de novo.</p>'
+    : j.pronto ? `<p class="muted small">${j.pronto.fotos} ${j.pronto.fotos === 1 ? 'foto' : 'fotos'}, <span class="num">${tam(j.pronto.arquivo.size)}</span>.</p>`
+    : '<p class="muted small">Preparando o arquivo…</p>';
+  return sheetHead('Exportar fotos') + `<div class="pad stack">
+    <p class="muted">Um arquivo com ${n} ${n === 1 ? 'registro' : 'registros'} (fotos, peso e medidas). Guarde no Drive ou no e-mail: <b class="fg">remover ou reinstalar o app apaga as fotos também</b>, e só este arquivo traz elas de volta.</p>
+    ${estado}
+    <button class="btn primary block" data-a="evoSalvarArquivo" ${j.pronto ? '' : 'disabled'}>Salvar arquivo</button>
+  </div>`;
+}
+// Importar: junta as fotos do arquivo às que já estão no aparelho (nada é apagado; registro repetido fica de fora).
+async function evoImportar(file) {
+  if (!ui.evo.lista) { toast('As fotos ainda não carregaram. Tente de novo.'); return; }
+  toast('Importando fotos…');
+  let d;
+  try { d = JSON.parse(await EVD.lerTexto(file)); } catch (err) { toast('Arquivo inválido'); return; }
+  const doArquivo = EVO.checkinsDoBackup(d);
+  if (!doArquivo) { toast(d && Array.isArray(d.workouts) ? 'Esse é o backup dos treinos. Use o arquivo de Exportar fotos.' : 'Esse arquivo não é um backup de fotos'); return; }
+  const { novos, repetidos } = EVO.mesclar(ui.evo.lista, doArquivo);
+  if (!novos.length) { toast(repetidos ? 'Essas fotos já estão no aparelho' : 'O arquivo não tem registros'); return; }
+  let entrou;
+  try { entrou = await EVD.adicionarVarios(novos.map(EVD.paraGuardar)); }
+  catch (err) { toast(err && err.name === 'QuotaExceededError' ? 'Sem espaço no aparelho para as fotos' : 'Não foi possível importar as fotos'); return; }
+  ui.evo.lista = ui.evo.lista.concat(entrou); evoOrdenar();
+  render();
+  const ja = repetidos ? `, ${repetidos} já ${repetidos === 1 ? 'existia' : 'existiam'}` : '';
+  toast(`${entrou.length} ${entrou.length === 1 ? 'registro importado' : 'registros importados'}${ja}`, 'check');
+}
+
+Object.assign(A, {
+  evoTentar() { evoCarregar(); evoRedesenhar(); },
+  evoNova() { if (!ui.evo.lista) return; evoNovoForm(); openModal(evoFormView); },
+  evoTirar(el) {
+    const f = ui.evoForm, p = el.dataset.pose;
+    if (!f || !f.fotos[p]) return;
+    URL.revokeObjectURL(f.fotos[p].url); delete f.fotos[p];
+    evoAtualizarSlot(p);
+  },
+  async evoSalvar() {
+    const f = ui.evoForm;
+    if (!f || f.salvando) return;
+    if (Object.keys(f.preparando).length) { toast('Espere a foto terminar de carregar'); return; }
+    const kg = EVO.lerNumero(f.kg);
+    if (Number.isNaN(kg)) { toast('Confira o peso'); return; }
+    const { medidas, invalidos } = EVO.lerMedidas(f.medidas);
+    if (invalidos.length) { toast('Confira: ' + invalidos.map(k => EVO_MEDIDA[k].toLowerCase()).join(', ')); return; }
+    const t = EVO.momentoDoRegistro(f.data, Date.now());
+    if (t === null) { toast('Escolha uma data até hoje'); return; }
+    const fotos = {};
+    for (const p of EVO.POSES) if (f.fotos[p]) fotos[p] = f.fotos[p].blob;
+    if (!Object.keys(fotos).length && kg === null && !medidas) { toast('Adicione uma foto, o peso ou uma medida'); return; }
+    const c = { id: uid(), t, fotos };
+    if (kg !== null) c.kg = fromDisp(kg);
+    if (medidas) c.medidas = medidas;
+    f.salvando = true; rerenderTopModal();
+    try { await EVD.salvar(c); } catch (err) {
+      f.salvando = false;
+      if (evoNoTopo(evoFormView)) rerenderTopModal();
+      toast(err && err.name === 'QuotaExceededError' ? 'Sem espaço no aparelho para guardar as fotos' : 'Não foi possível guardar as fotos neste aparelho');
+      return;
+    }
+    for (const p in f.fotos) ui.evo.urls.set(c.id + ':' + p, f.fotos[p].url); // a prévia vira a miniatura
+    if (ui.evoForm === f) ui.evoForm = null;
+    ui.evo.lista.push(c); evoOrdenar();
+    if (c.kg) { // peso corporal: um por dia, no mesmo formato de "Registrar"
+      const dia = startOfDay(t);
+      S.body = S.body.filter(b => b.t !== dia); S.body.push({ t: dia, kg: c.kg });
+      save();
+    }
+    if (evoNoTopo(evoFormView)) closeModal();
+    render(); toast('Registro do mês salvo', 'check');
+  },
+  evoVer(el) { ui.evoVer = el.dataset.id; openModal(evoVerView); },
+  evoApagar(el) {
+    const c = evoAchar(el.dataset.id);
+    if (!c) return;
+    const peso = c.kg ? ' O peso continua no registro de peso corporal.' : '';
+    confirmBox('Apagar este registro?', `As fotos e medidas de ${evoData(c.t)} serão apagadas deste aparelho. Isso não pode ser desfeito.${peso}`, 'Apagar', async () => {
+      try { await EVD.apagar(c.id); } catch (err) { toast('Não foi possível apagar. Tente de novo.'); return; }
+      ui.evo.lista = ui.evo.lista.filter(x => x.id !== c.id); evoSoltar(c.id);
+      closeAllModals(); render(); toast('Registro apagado');
+    });
+  },
+  evoComparar() {
+    const par = EVO.parParaComparar(ui.evo.lista);
+    if (!par) { toast('Você precisa de fotos em duas datas'); return; }
+    ui.evoCmp = { antes: par.antes.id, agora: par.agora.id, pose: par.pose || EVO.POSES[0], x: 50 };
+    openModal(evoCompararView);
+  },
+  evoPose(el) { if (ui.evoCmp) { ui.evoCmp.pose = el.dataset.p; rerenderTopModal(); } },
+  evoExportar() {
+    const lista = ui.evo.lista || [];
+    if (!lista.length) { toast('Nenhum registro para exportar'); return; }
+    const job = ui.evoExp = { pronto: null, erro: false };
+    openModal(evoExportView);
+    EVD.arquivoDeBackup(lista, `fit-training-fotos-${evoHoje()}.json`)
+      .then(r => { job.pronto = r; })
+      .catch(() => { job.erro = true; })
+      .finally(() => { if (ui.evoExp === job && evoNoTopo(evoExportView)) rerenderTopModal(); });
+  },
+  // Toque direto no botão (o arquivo já está pronto): no celular abre a folha de compartilhar; no computador, baixa.
+  async evoSalvarArquivo() {
+    const j = ui.evoExp;
+    if (!j || !j.pronto) return;
+    const file = j.pronto.arquivo;
+    const fim = msg => { if (ui.evoExp === j) ui.evoExp = null; if (evoNoTopo(evoExportView)) closeModal(); toast(msg, 'check'); };
+    try {
+      const touch = matchMedia('(pointer: coarse)').matches;
+      if (touch && navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: 'Fotos Fit Training' });
+        fim('Backup das fotos salvo');
+        return;
+      }
+    } catch (err) {
+      if (err && err.name === 'AbortError') return; // a pessoa cancelou
+      /* outro erro: cai no download */
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file);
+    a.download = file.name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    fim('Arquivo das fotos baixado');
+  }
+});
+
+document.addEventListener('input', e => {
+  const el = e.target, f = el.dataset && el.dataset.f;
+  if (!f || !f.startsWith('evo')) return;
+  if (f === 'evocmp') { // régua do comparar: move sem redesenhar a janela
+    if (ui.evoCmp) ui.evoCmp.x = +el.value;
+    const s = $('#evosobre');
+    if (s) s.style.setProperty('--x', el.value + '%');
+    return;
+  }
+  const fo = ui.evoForm;
+  if (!fo) return;
+  if (f === 'evokg') fo.kg = el.value;
+  else if (f === 'evom') fo.medidas[el.dataset.k] = el.value;
+  else if (f === 'evodata') fo.data = el.value;
+});
+document.addEventListener('change', e => {
+  const el = e.target, f = el.dataset && el.dataset.f;
+  if (!f || !f.startsWith('evo')) return;
+  if (f === 'evodata' && ui.evoForm) ui.evoForm.data = el.value; // alguns celulares só avisam a data no fim
+  else if (f === 'evofoto') evoEscolherFoto(el);
+  else if (f === 'evoimport' && el.files && el.files[0]) { const file = el.files[0]; el.value = ''; evoImportar(file); }
+  else if ((f === 'evoantes' || f === 'evoagora') && ui.evoCmp) {
+    const k = ui.evoCmp;
+    k[f === 'evoantes' ? 'antes' : 'agora'] = el.value;
+    const comum = EVO.posesEmComum(evoAchar(k.antes), evoAchar(k.agora));
+    if (!comum.includes(k.pose) && comum.length) k.pose = comum[0];
+    rerenderTopModal();
+  }
+});
 
 /* ---------- eventos ---------- */
 document.addEventListener('click', e => {
