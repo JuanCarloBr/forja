@@ -465,3 +465,11 @@ body.dragging-ex .excard:not(.dragging) { transition: transform .15s; }
 .chips.wrap { flex-wrap: wrap; overflow: visible; padding: 10px 0 0; }
 /* chips da janela da faixa: alvo de toque de 44px */
 .chips.wrap .chip { min-height: 44px; }
+
+/* Início que já sabe o próximo treino */
+.next-card h2 { margin: 2px 0 0; font-size: 24px; line-height: 1.2; font-weight: 800; overflow-wrap: anywhere; }
+.next-card p { margin: 4px 0 14px; }
+.next-card .btn.block { margin: 0; }
+.backup-line { margin: 0 0 12px; font-size: 14px; }
+.backup-line p { margin: 0 0 8px; }
+.backup-line .btn.small { min-height: 44px; }
