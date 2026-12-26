@@ -28,6 +28,7 @@
   --accent-soft: rgba(124, 77, 255, .16);
   --accent-fg: #FFFFFF;
   --gold: #FFB21E;         /* só recorde */
+  --up: #3DD68C;           /* só progresso: carga ou reps acima da última vez */
   --danger: #FF5A5A;
   --r-lg: 14px;
   --r-sm: 10px;
@@ -296,14 +297,15 @@ body:not(.in-workout):has(#activebar:not([hidden])) #restbar { bottom: calc(var(
 .prev { color: var(--muted); font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; min-height: 44px; }
 .cell { width: 100%; min-width: 0; height: 50px; text-align: center; background: var(--surface-2); border: 1.5px solid transparent; border-radius: 10px; outline: 0; font-size: 26px; }
 .cell:focus { border-color: var(--accent); background: #000; }
-.cell::placeholder { color: var(--faint); font-weight: 600; }
+.cell::placeholder { color: var(--muted); font-weight: 600; } /* meta de hoje: legível (contraste acima de 4,5:1) */
+.cell.up { color: var(--up); } /* supera a última vez */
 .setrow.done .cell { background: transparent; }
 .trow .cell { width: 88px; flex: none; height: 44px; font-size: 20px; }
 .chk { width: 54px; height: 50px; border-radius: 10px; background: var(--surface-2); display: inline-flex; align-items: center; justify-content: center; color: var(--muted); transition: transform .1s, background .15s; }
 .chk .ic { width: 26px; height: 26px; stroke-width: 2.6; }
 .chk:active { transform: scale(.92); }
 .chk.on { background: var(--accent); color: #fff; }
-.delta { grid-column: 3 / 5; display: inline-flex; align-items: center; justify-content: center; gap: 2px; margin-top: -4px; font-size: 14px; font-weight: 700; color: var(--accent-text); font-variant-numeric: tabular-nums; }
+.delta { grid-column: 3 / 5; display: inline-flex; align-items: center; justify-content: center; gap: 2px; margin-top: -4px; font-size: 14px; font-weight: 700; color: var(--up); font-variant-numeric: tabular-nums; }
 .delta:empty { display: none; }
 .delta .ic { width: 16px; height: 16px; stroke-width: 2.8; }
 .prb { position: absolute; right: -4px; top: -7px; color: var(--gold); }

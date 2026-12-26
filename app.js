@@ -245,6 +245,23 @@ function prevFor(sets, si, prevSets) {
   return prevSets.filter(s => (s.type === 'W') === isW)[k];
 }
 
+/* ---------- progressão (faixa de reps e meta de hoje) ---------- */
+const PROG = window.Prog || null; // regra em progressao.js; sem ela o app segue sem metas, nunca trava
+// Faixa do exercício: a que o usuário definiu nesta rotina ou o padrão do equipamento.
+function progOf(e) {
+  if (e.prog) return e.prog;
+  const ex = EX(e.exId);
+  return PROG ? PROG.progDefault(ex.equipment, ex.kind) : { min: 8, max: 12, inc: 0 };
+}
+// Série equivalente da última vez nesta rotina. Série a mais que da última vez compara com a última de trabalho.
+function prevForSet(e, si, prev) {
+  prev = prev || lastSetsFor(e.exId, ctxOf(S.active));
+  const p = prevFor(e.sets, si, prev);
+  if (p || e.sets[si].type === 'W') return p || null;
+  const work = prev.filter(x => !x.type || x.type === 'N' || x.type === 'F');
+  return work[work.length - 1] || null;
+}
+
 /* ---------- renderização ---------- */
 const ICON = {
   home: '<path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
@@ -641,20 +658,25 @@ function exerciseCard(e, ei, scope) {
   const ex = EX(e.exId);
   const active = scope === 'active';
   const prev = active ? lastSetsFor(e.exId, ctxOf(S.active)) : [];
+  // Meta de hoje pela progressão dupla (progressao.js). Sem a regra carregada, os campos mostram a última vez.
+  const prog = progOf(e);
+  const allTop = active && PROG ? PROG.progAllTop(prev, prog) : false;
   let n = 0;
   const rows = e.sets.map((s, si) => {
     if (s.type === 'N' || !s.type) n++;
-    const p = active ? prevFor(e.sets, si, prev) : null;
+    const p = active ? prevForSet(e, si, prev) : null;
     const prevTxt = p ? (ex.kind === 'reps' && !p.w ? `${p.r}` : `${fmtW(p.w || 0)} × ${p.r || 0}`) : '—';
-    const phW = p && p.w ? inW(p.w) : (ex.kind === 'reps' ? '' : '0');
-    const phR = p && p.r ? p.r : '0';
+    const t = p && PROG ? PROG.progTarget(p, allTop, prog) : p;
+    const phW = t && t.w ? inW(t.w) : (ex.kind === 'reps' ? '' : '0');
+    const phR = t && t.r ? t.r : '0';
+    const up = p && PROG ? PROG.progUp(s, p) : { w: false, r: false };
     const pr = s.pr && s.pr.length ? `<span class="prb" title="Recorde">${icon('trophy')}</span>` : '';
     return `<div class="swipe"><button class="swipe-del" data-a="delSet" data-scope="${scope}" data-e="${ei}" data-s="${si}" tabindex="-1">${icon('trash')} Remover</button>
     <div class="setrow ${s.done ? 'done' : ''}" data-e="${ei}" data-s="${si}">
       <button class="setlbl t${s.type || 'N'}" data-a="setMenu" data-scope="${scope}" data-e="${ei}" data-s="${si}" aria-label="Série ${setLabel(s, n)}: tipo">${setLabel(s, n)}</button>
       ${active ? `<button class="prev num" data-a="usePrev" data-e="${ei}" data-s="${si}" ${p ? '' : 'disabled'} aria-label="Usar a série anterior">${prevTxt}</button>` : ''}
-      <input class="cell num" inputmode="decimal" value="${inW(s.w)}" placeholder="${phW}" data-f="w" data-scope="${scope}" data-e="${ei}" data-s="${si}" aria-label="Carga em ${unit()}">
-      <input class="cell num" inputmode="numeric" value="${s.r ?? ''}" placeholder="${phR}" data-f="r" data-scope="${scope}" data-e="${ei}" data-s="${si}" aria-label="Repetições">
+      <input class="cell num${up.w ? ' up' : ''}" inputmode="decimal" value="${inW(s.w)}" placeholder="${phW}" data-f="w" data-scope="${scope}" data-e="${ei}" data-s="${si}" aria-label="Carga em ${unit()}">
+      <input class="cell num${up.r ? ' up' : ''}" inputmode="numeric" value="${s.r ?? ''}" placeholder="${phR}" data-f="r" data-scope="${scope}" data-e="${ei}" data-s="${si}" aria-label="Repetições">
       ${active ? `<button class="chk ${s.done ? 'on' : ''}" data-a="toggleSet" data-e="${ei}" data-s="${si}" aria-label="${s.done ? 'Desmarcar série' : 'Concluir série'}">${icon('check')}</button>${pr}
       <small class="delta" data-delta="${ei}-${si}">${deltaHtml(s, p)}</small>` : ''}
     </div></div>`;
@@ -1265,7 +1287,7 @@ const A = {
   },
   usePrev(el) {
     const ei = +el.dataset.e, si = +el.dataset.s;
-    const e = S.active.exercises[ei], p = prevFor(e.sets, si, lastSetsFor(e.exId, ctxOf(S.active)));
+    const e = S.active.exercises[ei], p = prevForSet(e, si);
     if (!p) return;
     e.sets[si].w = p.w; e.sets[si].r = p.r; save(); render();
   },
@@ -1445,8 +1467,16 @@ document.addEventListener('input', e => {
       if (scope === 'active') {
         save(); refreshWorkoutStats();
         const ei = +el.dataset.e, si = +el.dataset.s, e2 = S.active.exercises[ei];
+        const p = prevForSet(e2, si);
         const d = document.querySelector(`[data-delta="${ei}-${si}"]`);
-        if (d) d.innerHTML = deltaHtml(s, prevFor(e2.sets, si, lastSetsFor(e2.exId, ctxOf(S.active))));
+        if (d) d.innerHTML = deltaHtml(s, p);
+        // verde ao superar a última vez, atualizado enquanto digita
+        const row = el.closest('.setrow');
+        if (row && PROG) {
+          const u = PROG.progUp(s, p);
+          row.querySelector('[data-f="w"]').classList.toggle('up', u.w);
+          row.querySelector('[data-f="r"]').classList.toggle('up', u.r);
+        }
       }
       break;
     }
@@ -1691,6 +1721,11 @@ try {
 
 /* ---------- início ---------- */
 if (S.active) ui.workoutOpen = true;
+// Cópia automática dos dados antes da primeira abertura desta versão: proteção extra, não substitui o backup.
+try {
+  const copia = STORE_KEY + '.copia-v21';
+  if (!localStorage.getItem(copia)) { const raw = localStorage.getItem(STORE_KEY); if (raw) localStorage.setItem(copia, raw); }
+} catch (e) { /* sem espaço ou sem armazenamento: segue sem a cópia */ }
 // recordes passam a ser contados por rotina: refaz as marcações dos treinos já salvos
 if (S.workouts.length) { recomputeAllPRs(); save(); }
 if (S.active && S.active.rest) {
