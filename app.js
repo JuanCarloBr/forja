@@ -402,8 +402,10 @@ function viewHome() {
 }
 
 // Cartão com a próxima rotina da lista; some durante um treino ou sem rotinas.
+// Sem inicio.js (cópia offline antiga) o cartão só não aparece, e o Início abre como antes.
 function nextCard() {
-  const r = !S.active && window.Inicio.nextRoutine(S.routines, S.workouts);
+  if (S.active || !window.Inicio) return '';
+  const r = window.Inicio.nextRoutine(S.routines, S.workouts);
   if (!r) return '';
   const last = window.Inicio.ultimaVez(r.id, S.workouts);
   const when = window.Inicio.quando(last === null ? null : window.Inicio.diasDesde(last, Date.now()));
