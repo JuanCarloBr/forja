@@ -483,3 +483,14 @@ body.dragging-ex .excard:not(.dragging) { transition: transform .15s; }
 .backup-line { margin: 0 0 12px; font-size: 14px; }
 .backup-line p { margin: 0 0 8px; }
 .backup-line .btn.small { min-height: 44px; }
+/* recordes e metas (Perfil) */
+.goal { display: block; width: 100%; min-height: 52px; padding: 8px 0 10px; text-align: left; border-bottom: 1px solid var(--line-soft); }
+.goal-top { display: flex; align-items: center; gap: 12px; font-weight: 600; }
+.goal-top b { display: flex; align-items: center; gap: 6px; font-size: 17px; white-space: nowrap; }
+.goal-top b.won { color: var(--up); }
+.goal-top b.won .ic { width: 18px; height: 18px; color: var(--gold); }
+.goal-track { display: block; height: 8px; margin-top: 8px; border-radius: 8px; background: var(--surface-2); overflow: hidden; }
+.goal-track i { display: block; height: 100%; background: var(--accent); border-radius: 8px; }
+.goal-empty { margin-bottom: 4px; }
+.card .btn.block.goal-new { margin: 12px 0 0; }
+.btn.block.goal-save { margin: 14px 0 0; }

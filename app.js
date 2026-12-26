@@ -558,10 +558,68 @@ function viewProfile() {
     <p class="lifetime">${ws.length
       ? `<b class="num">${ws.length}</b> ${ws.length === 1 ? 'treino' : 'treinos'}, <b class="num">${fmtVol(totalVol)}</b> levantados e <b class="num">${fmtDur(totalDur)}</b> de treino.`
       : 'Seus números aparecem aqui depois do primeiro treino.'}</p>
+    ${goalsSection()}
+    ${recordsSection()}
     ${weeklyChart()}
     ${calendar()}
     ${muscleSets()}
     ${bodySection()}`;
+}
+
+/* ---------- metas ---------- */
+const METAS = window.Metas || null; // regra em metas.js; sem ela o Perfil só esconde as metas
+const goals = () => Array.isArray(S.metas) ? S.metas : [];
+
+function goalsSection() {
+  if (!METAS) return '';
+  const rows = goals().map(m => {
+    const p = METAS.progressoMeta(m, S.workouts, Date.now(), startOfWeek);
+    const load = m.tipo === 'carga', won = load && p.batida;
+    const name = load ? EX(m.exId).name : `${m.alvo} ${m.alvo === 1 ? 'treino' : 'treinos'} por semana`;
+    const value = load ? `${fmtW(p.atual)} / ${fmtW(p.alvo)} ${unit()}` : `${p.atual} / ${p.alvo}`;
+    return `<button class="goal" data-a="delMeta" data-id="${esc(m.id)}">
+      <span class="goal-top"><span class="grow">${esc(name)}</span>
+        <b class="num ${won ? 'won' : ''}">${won ? icon('trophy') : ''}${value}</b></span>
+      <span class="goal-track"><i style="width:${p.pct}%"></i></span></button>`;
+  }).join('');
+  return `<section class="card">
+    <div class="card-title"><b>Metas</b>${rows ? '<span class="muted">Toque para apagar</span>' : ''}</div>
+    ${rows || '<p class="muted goal-empty">Defina uma carga para alcançar ou quantos treinos quer fazer por semana.</p>'}
+    <button class="btn block goal-new" data-a="newMeta">${icon('plus')} Nova meta</button>
+  </section>`;
+}
+function goalForm() {
+  const d = ui.meta, load = d.tipo === 'carga';
+  return sheetHead('Nova meta') + `<div class="pad">
+    <label class="field">${load ? `${esc(EX(d.exId).name)}: carga alvo (${unit()})` : 'Treinos por semana'}
+      <input class="input" id="metaalvo" data-f="metaalvo" inputmode="${load ? 'decimal' : 'numeric'}" value="${esc(d.alvo)}" autocomplete="off"></label>
+    <button class="btn primary block goal-save" data-a="saveMeta">Salvar meta</button></div>`;
+}
+function openGoalForm(tipo, exId) {
+  ui.meta = { tipo, exId, alvo: '' };
+  openModal(goalForm);
+}
+
+/* ---------- recordes ---------- */
+// Exercícios com série de trabalho feita, do treinado mais recentemente para o mais antigo.
+function recordsSection() {
+  const ids = new Set();
+  for (const w of sortedWorkouts()) for (const e of w.exercises)
+    if (e.sets.some(s => s.done && working(s) && s.r > 0)) ids.add(e.exId);
+  const all = [...ids], list = ui.allRecords ? all : all.slice(0, 10);
+  const rows = list.map(id => {
+    const ex = EX(id), r = exRecords(id);
+    const txt = r.maxW
+      ? `Maior carga <b class="num">${fmtW(r.maxW)} ${unit()}</b>, 1RM estimado <b class="num">${fmtW(r.best1rm)} ${unit()}</b>`
+      : `Mais repetições <b class="num">${r.maxReps}</b>`;
+    return `<button class="exrow" data-a="exDetail" data-id="${esc(id)}">${avatar(ex)}
+      <span class="grow"><b>${esc(ex.name)}</b><small class="muted">${txt}</small></span></button>`;
+  }).join('');
+  return `<section class="card">
+    <div class="card-title"><b>Recordes</b></div>
+    ${rows || '<p class="muted">Os recordes aparecem depois do primeiro treino.</p>'}
+    ${all.length > 10 ? `<button class="btn ghost block goal-new" data-a="allRecords">${ui.allRecords ? 'Ver menos' : `Ver todos (${all.length})`}</button>` : ''}
+  </section>`;
 }
 
 function weeklyChart() {
@@ -1236,6 +1294,24 @@ const A = {
     ui.draft = null; recomputeAllPRs(); save(); closeAllModals(); render(); toast('Treino atualizado');
   },
   backupLater() { S.backupSnooze = Date.now() + 2 * DAY; save(); render(); },
+  newMeta() {
+    menu('Nova meta', [
+      { label: 'Carga em um exercício', fn: () => { closeModal(); openPicker(ids => { if (ids[0]) openGoalForm('carga', ids[0]); }); } },
+      { label: 'Treinos por semana', fn: () => { closeModal(); openGoalForm('frequencia'); } }
+    ]);
+  },
+  saveMeta() {
+    const d = ui.meta, v = num(d.alvo), load = d.tipo === 'carga';
+    if (load ? !(v > 0) : !(Number.isInteger(v) && v >= 1 && v <= 14)) { toast(load ? 'Digite a carga alvo' : 'Digite um número de 1 a 14'); return; }
+    const m = { id: uid(), tipo: d.tipo, alvo: load ? fromDisp(v) : v, criada: Date.now() };
+    if (load) m.exId = d.exId;
+    S.metas = goals().concat(m);
+    save(); closeModal(); render(); toast('Meta criada');
+  },
+  delMeta(el) {
+    confirmBox('Apagar meta?', 'Seus treinos continuam salvos.', 'Apagar', () => { S.metas = goals().filter(m => m.id !== el.dataset.id); save(); render(); });
+  },
+  allRecords() { ui.allRecords = !ui.allRecords; render(); },
   moreHistory() { ui.histLimit += 20; render(); },
   toggleAwake() { S.settings.keepAwake = !S.settings.keepAwake; save(); syncWakeLock(); rerenderTopModal(); },
   restorePrev() {
@@ -1565,6 +1641,7 @@ document.addEventListener('input', e => {
     case 'wstart': { const t = new Date(el.value).getTime(); if (!isNaN(t)) ui.draft.start = t; break; }
     case 'wdur': { const v = num(el.value); ui.draft._dur = v && v > 0 ? Math.round(v) : 1; break; }
     case 'exq': ui.exQ = el.value; $('#exlist').innerHTML = exListHtml(); break;
+    case 'metaalvo': ui.meta.alvo = el.value; break;
     case 'pickq': ui.pick.q = el.value; $('#picklist').innerHTML = pickRows(); break;
     case 'nxname': ui.newEx.name = el.value; break;
     case 'bar': { const v = num(el.value); if (v !== null && v >= 0) { S.settings.bar = fromDisp(v); save(); } break; }
@@ -1596,6 +1673,7 @@ document.addEventListener('change', e => {
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && ui.modals.length) closeModal();
   if (e.key === 'Enter' && e.target.id === 'bodyw') A.addBody();
+  if (e.key === 'Enter' && e.target.id === 'metaalvo') A.saveMeta();
   if (e.key === 'Enter' && e.target.id === 'platein') A.plateCalc();
   if (e.key === 'Enter' && e.target.classList.contains('cell') && e.target.dataset.f) {
     const row = e.target.closest('.setrow');
