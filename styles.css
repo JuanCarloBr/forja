@@ -638,3 +638,11 @@ body.in-workout:has(#restbar:not([hidden])) #toast-root { bottom: calc(186px + v
 /* cópia na nuvem: passo a passo para criar a chave */
 .nuvem-passos { margin: 0; padding-left: 22px; }
 .nuvem-passos li { margin: 0 0 10px; line-height: 1.45; }
+
+/* TELA do volume: séries por músculo na semana */
+.vol-card .seg { margin: 0 0 10px; }
+.vol-card .seg button { min-height: 44px; }
+.vol-card .hbar { row-gap: 2px; }
+.vol-card .hbar small { grid-column: 2 / -1; font-size: 12px; line-height: 1.3; color: var(--muted); }
+.vol-card .vol-ok small { color: var(--up); }
+.vol-nota { margin: 10px 0 0; font-size: 13px; }

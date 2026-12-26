@@ -80,6 +80,7 @@ addEventListener('storage', e => {
 const ui = {
   tab: 'home', workoutOpen: false, modals: [], draft: null,
   exQ: '', exMuscle: '', exView: 'todos', pick: null, chartMetric: 'duracao', calOffset: 0,
+  volSemana: 0, // Perfil, séries por músculo: 0 = esta semana, 1 = a passada
   histLimit: 20 // o Início mostra os treinos aos poucos, para não pesar com meses de histórico
 };
 
@@ -714,6 +715,7 @@ function calendar() {
 }
 
 function muscleSets() {
+  if (window.Volume) return volumeCard(window.Volume); // regra em volume.js; sem ele, os últimos 7 dias
   const since = Date.now() - 7 * DAY;
   const counts = {};
   for (const w of S.workouts) if (w.start >= since)
@@ -727,6 +729,30 @@ function muscleSets() {
     ${rows.length ? rows.map(([m, n]) => `<div class="hbar"><span>${esc(m)}</span>
       <div class="track"><i style="width:${(n / max * 100).toFixed(0)}%;--c:${window.MUSCLE_COLORS[m] || '#64748b'}"></i></div><b>${n}</b></div>`).join('')
       : '<p class="muted">Nenhuma série nos últimos 7 dias.</p>'}
+  </section>`;
+}
+
+// séries da semana escolhida, com a faixa recomendada; músculo parado há até 4 semanas aparece com 0
+function volumeCard(V) {
+  const semana = ui.volSemana || 0, w0 = startOfWeek(Date.now());
+  // + DAY cai na terça: a semana certa mesmo com horário de verão
+  const inicio = atras => startOfWeek(w0 - atras * 7 * DAY + DAY);
+  const soma = (de, ate) => V.seriesPorMusculo(S.workouts, de, ate, id => EX(id).muscle || null);
+  const atual = soma(inicio(semana), inicio(semana - 1));
+  const antes = soma(inicio(semana + 4), inicio(semana));
+  const rows = Object.keys({ ...antes, ...atual }).map(m => [m, atual[m] || 0])
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'));
+  const max = Math.max(1, ...rows.map(r => r[1]));
+  const rotulos = { abaixo: 'abaixo de 10', ok: 'na faixa', acima: 'acima de 20' };
+  return `<section class="card vol-card">
+    <div class="card-title"><b>Séries por músculo</b></div>
+    <div class="seg">${['Esta semana', 'Semana passada'].map((l, i) => `<button class="${semana === i ? 'on' : ''}" data-a="volSemana" data-v="${i}">${l}</button>`).join('')}</div>
+    ${rows.length ? rows.map(([m, n]) => {
+      const sit = V.situacao(n);
+      return `<div class="hbar vol-${sit}"><span>${esc(m)}</span>
+      <div class="track"><i style="width:${(n / max * 100).toFixed(0)}%;--c:${window.MUSCLE_COLORS[m] || '#64748b'}"></i></div><b class="num">${n}</b>${V.MUSCULOS_FORA.includes(m) ? '' : `<small>${rotulos[sit]}</small>`}</div>`;
+    }).join('') : '<p class="muted">Nenhuma série nesta semana ainda.</p>'}
+    <p class="muted vol-nota">Faixa recomendada: 10 a 20 séries por semana para cada músculo.</p>
   </section>`;
 }
 
@@ -1728,6 +1754,7 @@ const A = {
   },
   // perfil
   chartMetric(el) { ui.chartMetric = el.dataset.k; render(); },
+  volSemana(el) { ui.volSemana = +el.dataset.v; render(); },
   cal(el) { ui.calOffset = Math.min(0, ui.calOffset + (+el.dataset.d)); render(); },
   addBody() {
     const v = num($('#bodyw').value);
