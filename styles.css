@@ -638,3 +638,12 @@ body.in-workout:has(#restbar:not([hidden])) #toast-root { bottom: calc(186px + v
 /* cópia na nuvem: passo a passo para criar a chave */
 .nuvem-passos { margin: 0; padding-left: 22px; }
 .nuvem-passos li { margin: 0 0 10px; line-height: 1.45; }
+
+/* estagnação (tela): aviso de exercício parado, sempre em cor neutra */
+.restlink.paradolink { background: var(--surface-2); color: var(--fg); }
+.card.parado { margin-top: 10px; }
+.parado > b { display: block; font-size: 17px; font-weight: 700; }
+.parado p, .parado-janela p { margin: 6px 0 10px; line-height: 1.45; }
+.parado-dicas { margin: 0; padding-left: 20px; color: var(--muted); font-size: 14px; }
+.parado-dicas li { margin: 0 0 6px; line-height: 1.45; }
+.parado-janela .parado-dicas { margin-bottom: 16px; color: var(--fg); font-size: 16px; }
