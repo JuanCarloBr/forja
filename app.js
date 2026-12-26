@@ -770,6 +770,21 @@ function setLabel(s, n) {
   return s.type === 'W' ? 'A' : s.type === 'D' ? 'D' : s.type === 'F' ? 'F' : String(n);
 }
 
+// Aviso de estagnação: as contas ficam em estagnacao.js; sem ele nada aparece.
+const DICAS_PARADO = {
+  leve: ['Mantenha a carga e tente 1 rep a mais na primeira série.', 'Descanse 2 a 3 minutos entre as séries pesadas.', 'Se continuar parado por mais 2 treinos, faça uma semana mais leve.'],
+  forte: ['Faça uma semana mais leve: uns 10% a menos de carga, com as mesmas reps.', 'Depois volte à carga normal, ou troque por uma variação por 4 a 6 semanas.', 'Dormir bem e bater a proteína do dia ajudam a destravar.']
+};
+function paradoDe(hist) {
+  return window.Estagnacao ? window.Estagnacao.estagnacao(hist.map(h => ({ t: h.w.start, sets: h.sets }))) : null;
+}
+const paradoTitulo = p => `Parado há ${p.sessoes} treinos`;
+function paradoCorpo(p) {
+  const serie = p.recorde.w ? `${fmtW(p.recorde.w)} ${unit()} × ${p.recorde.r}` : `${p.recorde.r} reps`;
+  return `<p>Seu melhor continua ${serie} desde ${fmtDate(p.desde, { day: 'numeric', month: 'short' })}.</p>
+    <ul class="parado-dicas">${DICAS_PARADO[window.Estagnacao.nivel(p.sessoes)].map(d => `<li>${d}</li>`).join('')}</ul>`;
+}
+
 function exerciseCard(e, ei, scope) {
   const ex = EX(e.exId);
   const active = scope === 'active';
@@ -777,6 +792,7 @@ function exerciseCard(e, ei, scope) {
   // Meta de hoje pela progressão dupla (progressao.js). Sem a regra carregada, os campos mostram a última vez.
   const prog = progOf(e);
   const allTop = active && PROG ? PROG.progAllTop(prev, prog) : false;
+  const parado = active ? paradoDe(exHistory(e.exId, ctxOf(S.active))) : null;
   let n = 0;
   const rows = e.sets.map((s, si) => {
     if (s.type === 'N' || !s.type) n++;
@@ -805,7 +821,8 @@ function exerciseCard(e, ei, scope) {
     <textarea class="note" rows="1" placeholder="Adicionar observação" data-f="note" data-scope="${scope}" data-e="${ei}">${esc(e.notes || '')}</textarea>
     <div class="exactions">
       <button class="restlink" data-a="restMenu" data-scope="${scope}" data-e="${ei}">${icon('timer')} Descanso ${fmtRest(e.rest ?? S.settings.rest)}</button>
-      <button class="restlink proglink" data-a="progMenu" data-scope="${scope}" data-e="${ei}" aria-label="Faixa de repetições: ${progLabel(progOf(e))}">${progLabel(progOf(e))}</button>
+      <button class="restlink proglink" data-a="progMenu" data-scope="${scope}" data-e="${ei}" aria-label="Faixa de repetições: ${progLabel(progOf(e))}">${progLabel(progOf(e))}</button>${parado ? `
+      <button class="restlink paradolink" data-a="paradoDicas" data-e="${ei}">${paradoTitulo(parado)}</button>` : ''}
       <button class="restlink addlink" data-a="addSet" data-scope="${scope}" data-e="${ei}">${icon('plus')} Série</button>
     </div>
     <div class="sethead ${active ? '' : 'plain'}" aria-hidden="true"><span>Série</span>${active ? '<span>Última vez</span>' : ''}<span>${ex.kind === 'reps' ? '+' + unit() : unit()}</span><span>Reps</span>${active ? '<span></span>' : ''}</div>
@@ -1258,7 +1275,9 @@ function progressoHtml(hist) {
   const titulo = { carga: 'Carga da melhor série', reps: 'Reps da melhor série', '1rm': '1RM estimado' }[m];
   const pts = HIST.pontos(q.treinos, m).map(x => ({ x: x.x, y: m === 'reps' ? x.y : round1(toDisp(x.y)) }));
   const fmtY = m === 'reps' ? v => fmtNum(v, 0) + ' reps' : v => fmtNum(v) + ' ' + unit();
+  const parado = paradoDe(hist);
   return `<h3 class="sec">Progressão</h3>
+    ${parado ? `<section class="card parado"><b>${paradoTitulo(parado)}</b>${paradoCorpo(parado)}</section>` : ''}
     <div class="seg prog-periodo">${PERIODOS.map(([k, l]) => `<button class="${k === meses ? 'on' : ''}" data-a="exPeriodo" data-v="${k}">${l}</button>`).join('')}</div>
     <section class="card prog">${cmp}</section>
     ${metricas.length > 1 ? `<div class="seg">${metricas.map(([k, l]) => `<button class="${k === m ? 'on' : ''}" data-a="exMetrica" data-v="${k}">${l}</button>`).join('')}</div>` : ''}
@@ -1658,6 +1677,13 @@ const A = {
     const opts = [0, 30, 45, 60, 90, 120, 150, 180, 240, 300];
     menu('Timer de descanso', opts.map(sec => ({ label: fmtRest(sec) + (sec === S.settings.rest ? ' (padrão)' : ''), fn: () => {
       closeModal(); e.rest = sec; if (scope === 'active') { save(); render(); } else rerenderTopModal(); } })));
+  },
+  paradoDicas(el) {
+    const e = S.active && S.active.exercises[+el.dataset.e];
+    const p = e && paradoDe(exHistory(e.exId, ctxOf(S.active)));
+    if (!p) return;
+    openModal(() => sheetHead(paradoTitulo(p)) + `<div class="pad parado-janela">${paradoCorpo(p)}
+      <button class="btn primary block" data-a="closeModal">Entendi</button></div>`);
   },
   progMenu(el) {
     const scope = el.dataset.scope, ei = +el.dataset.e, e = scopeObj(scope).exercises[ei];
