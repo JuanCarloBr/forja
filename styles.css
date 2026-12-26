@@ -494,3 +494,11 @@ body.dragging-ex .excard:not(.dragging) { transition: transform .15s; }
 .goal-empty { margin-bottom: 4px; }
 .card .btn.block.goal-new { margin: 12px 0 0; }
 .btn.block.goal-save { margin: 14px 0 0; }
+/* descanso-proxima-serie: linha "Próxima: ..." acima do tempo */
+.rest-next { display: flex; justify-content: flex-start; align-items: center; width: 100%; max-width: 568px; min-height: 44px; margin: 0 auto; padding: 0; text-align: left; font-size: 14px; color: var(--fg); white-space: nowrap; }
+.rest-next span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rest-next span:last-child { flex: none; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.rest-next:disabled { color: var(--muted); opacity: 1; }
+.rest-track:has(+ .rest-next) { margin-bottom: 0; }
+body.in-workout:has(#restbar:not([hidden])) { padding-bottom: calc(186px + var(--safe-b)); }
+body.in-workout:has(#restbar:not([hidden])) #toast-root { bottom: calc(186px + var(--safe-b)); }

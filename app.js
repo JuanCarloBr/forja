@@ -902,7 +902,12 @@ function runRest(end, total) {
   rest.iv = setInterval(tickRest, 250);
   renderRestBar();
 }
-function keepRest() { if (S.active && rest) { S.active.rest = { end: rest.end, total: rest.total }; save(); } }
+function keepRest() {
+  if (!S.active || !rest) return;
+  // ei/si (opcionais): a série marcada que começou este descanso
+  S.active.rest = { end: rest.end, total: rest.total, ...posOfSet(rest.after) };
+  save();
+}
 function startRest(sec) {
   stopRest();
   if (!sec) return;
@@ -934,7 +939,8 @@ function renderRestBar() {
   const pct = Math.max(0, Math.min(100, left / (rest.total * 1000) * 100));
   if (el.hidden || !el.firstChild) {
     el.hidden = false;
-    el.innerHTML = `<div class="rest-track"><i></i></div><div class="rest-row">
+    el.innerHTML = `<div class="rest-track"><i></i></div>
+      ${PROX ? '<button class="rest-next" data-a="restNext"><span></span><span></span></button>' : ''}<div class="rest-row">
       <div class="rest-info"><small>Descanso</small><b class="rest-time num" role="timer"></b></div>
       <button class="btn rest-btn num" data-a="restAdj" data-d="-15" aria-label="Menos 15 segundos">−15</button>
       <button class="btn rest-btn num" data-a="restAdj" data-d="15" aria-label="Mais 15 segundos">+15</button>
@@ -942,6 +948,49 @@ function renderRestBar() {
   }
   el.querySelector('.rest-track i').style.width = pct + '%';
   el.querySelector('.rest-time').textContent = fmtClock(left + 999);
+  renderRestNext(el.querySelector('.rest-next'));
+}
+
+/* próxima série (regra em proxima.js) */
+const PROX = window.Proxima || null;
+function posOfSet(s) {
+  const list = S.active && s ? S.active.exercises : [];
+  for (let ei = 0; ei < list.length; ei++) {
+    const si = list[ei].sets.indexOf(s);
+    if (si >= 0) return { ei, si };
+  }
+  return null;
+}
+function nextAfterRest() {
+  if (!PROX || !S.active) return null;
+  const at = posOfSet(rest && rest.after);
+  if (at && !rest.after.done) return at; // desmarcou a série durante o descanso: ela é a próxima
+  return PROX.proximaSerie(S.active.exercises, at ? at.ei : -1, at ? at.si : -1);
+}
+function renderRestNext(btn) {
+  if (!btn) return;
+  const pos = nextAfterRest();
+  let p = { inicio: 'Última série do treino', fim: '' };
+  if (pos) {
+    const e = S.active.exercises[pos.ei], s = e.sets[pos.si], ex = EX(e.exId);
+    // mesma conta dos placeholders em exerciseCard
+    const prev = lastSetsFor(e.exId, ctxOf(S.active));
+    const last = prevForSet(e, pos.si, prev);
+    const t = last && PROG ? PROG.progTarget(last, PROG.progAllTop(prev, progOf(e)), progOf(e)) : last;
+    const v = PROX.valores(s, t);
+    const n = e.sets.slice(0, pos.si + 1).filter(x => x.type === 'N' || !x.type).length;
+    p = PROX.partes({ nome: ex.name, tipo: s.type, n, w: v.w, r: v.r, carga: inW(v.w), pesoCorporal: ex.kind === 'reps', unidade: unit() });
+  }
+  btn.disabled = !pos;
+  const [a, b] = btn.children;
+  if (a.textContent !== p.inicio) a.textContent = p.inicio;
+  if (b.textContent !== p.fim) b.textContent = p.fim;
+}
+function showSet(pos) {
+  const row = pos && document.querySelector(`#view .setrow[data-e="${pos.ei}"][data-s="${pos.si}"]`);
+  if (!row) return;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  row.scrollIntoView({ behavior: calm ? 'instant' : 'smooth', block: 'center' });
 }
 let audioCtx = null;
 // iPhone e Chrome só liberam o som se ele for "ligado" num toque da pessoa. O bipe toca depois,
@@ -1412,8 +1461,10 @@ const A = {
       checkPR(ei, si);
       unlockAudio();
       startRest(e.rest ?? S.settings.rest);
+      if (rest) { rest.after = s; keepRest(); }
     } else { s.done = false; s.pr = []; }
     save(); render();
+    if (s.done && PROX) showSet(PROX.proximaSerie(S.active.exercises, ei, si));
   },
   usePrev(el) {
     const ei = +el.dataset.e, si = +el.dataset.s;
@@ -1488,6 +1539,11 @@ const A = {
   },
   restAdj(el) { if (!rest) return; rest.end += (+el.dataset.d) * 1000; rest.total = Math.max(rest.total, Math.ceil((rest.end - Date.now()) / 1000)); keepRest(); tickRest(); },
   restSkip() { stopRest(); },
+  restNext() {
+    const pos = nextAfterRest();
+    if (!ui.workoutOpen) { ui.workoutOpen = true; render(); }
+    showSet(pos);
+  },
   finish() {
     const w = S.active;
     const pending = w.exercises.reduce((a, e) => a + e.sets.filter(s => !s.done).length, 0);
@@ -1886,7 +1942,11 @@ try {
 // recordes passam a ser contados por rotina: refaz as marcações dos treinos já salvos
 if (S.workouts.length) { recomputeAllPRs(); save(); }
 if (S.active && S.active.rest) {
-  if (S.active.rest.end > Date.now()) runRest(S.active.rest.end, S.active.rest.total);
+  if (S.active.rest.end > Date.now()) {
+    const { end, total, ei, si } = S.active.rest;
+    runRest(end, total);
+    rest.after = S.active.exercises[ei]?.sets[si];
+  }
   else delete S.active.rest;
 }
 render();
