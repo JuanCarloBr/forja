@@ -578,7 +578,7 @@ function goalsSection() {
     const p = METAS.progressoMeta(m, S.workouts, Date.now(), startOfWeek);
     const load = m.tipo === 'carga', won = load && p.batida;
     const name = load ? EX(m.exId).name : `${m.alvo} ${m.alvo === 1 ? 'treino' : 'treinos'} por semana`;
-    const value = load ? `${fmtW(p.atual)} / ${fmtW(p.alvo)} ${unit()}` : `${p.atual} / ${p.alvo}`;
+    const value = load ? `${fmtW(p.atual)} / ${fmtW(p.alvo)} ${unit()}` : `${esc(p.atual)} / ${esc(p.alvo)}`;
     return `<button class="goal" data-a="delMeta" data-id="${esc(m.id)}">
       <span class="goal-top"><span class="grow">${esc(name)}</span>
         <b class="num ${won ? 'won' : ''}">${won ? icon('trophy') : ''}${value}</b></span>
@@ -614,7 +614,7 @@ function recordsSection() {
     const txt = r.maxW
       ? `Maior carga <b class="num">${fmtW(r.maxW)} ${unit()}</b>, 1RM estimado <b class="num">${fmtW(r.best1rm)} ${unit()}</b>`
       : `Mais repetições <b class="num">${r.maxReps}</b>`;
-    return `<button class="exrow" data-a="exDetail" data-id="${esc(id)}">${avatar(ex)}
+    return `<button class="exrow" data-a="exDetail" data-id="${esc(id)}" data-ctx="*">${avatar(ex)}
       <span class="grow"><b>${esc(ex.name)}</b><small class="muted">${txt}</small></span></button>`;
   }).join('');
   return `<section class="card">
@@ -924,7 +924,7 @@ function summaryImage(d) {
     text(label, y, 34, 500, color('--muted'));
     text(value, y + 100, 100, 800, color('--fg'));
   });
-  if (d.delta) text(d.delta + ' que da última vez', 940, 36, 600, color('--up'));
+  if (d.delta) text(d.delta + ' em relação à última vez', 940, 36, 600, color('--up'));
   let y = 1040;
   if (names.length) {
     text(d.recordes.length === 1 ? 'Recorde' : 'Recordes', y, 44, 800, color('--gold'));
@@ -1063,7 +1063,7 @@ function nextAfterRest() {
 function renderRestNext(btn) {
   if (!btn) return;
   const pos = nextAfterRest();
-  let p = { inicio: 'Última série do treino', fim: '' };
+  let p = { inicio: 'Todas as séries feitas', fim: '' };
   if (pos) {
     const e = S.active.exercises[pos.ei], s = e.sets[pos.si], ex = EX(e.exId);
     // mesma conta dos placeholders em exerciseCard
@@ -1083,7 +1083,8 @@ function showSet(pos) {
   const row = pos && document.querySelector(`#view .setrow[data-e="${pos.ei}"][data-s="${pos.si}"]`);
   if (!row) return;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  row.scrollIntoView({ behavior: calm ? 'instant' : 'smooth', block: 'center' });
+  // 'auto' em vez de 'instant': navegadores antigos não conhecem 'instant' e dariam erro
+  row.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'center' });
 }
 let audioCtx = null;
 // iPhone e Chrome só liberam o som se ele for "ligado" num toque da pessoa. O bipe toca depois,
@@ -1190,13 +1191,14 @@ function toast(msg, ic) {
 }
 
 /* ---------- seletor de exercícios ---------- */
-function openPicker(onDone) {
-  ui.pick = { q: '', m: '', sel: [], onDone };
+// single: escolhe um exercício só (meta de carga, trocar exercício)
+function openPicker(onDone, single) {
+  ui.pick = { q: '', m: '', sel: [], onDone, single: !!single };
   openModal(pickerView);
 }
 function pickerView() {
   const p = ui.pick;
-  return sheetHead('Adicionar exercícios', `<button class="btn primary small" data-a="pickDone" ${p.sel.length ? '' : 'disabled'}>Adicionar${p.sel.length ? ' (' + p.sel.length + ')' : ''}</button>`) +
+  return sheetHead(p.single ? 'Escolher exercício' : 'Adicionar exercícios', `<button class="btn primary small" data-a="pickDone" ${p.sel.length ? '' : 'disabled'}>${p.single ? 'Escolher' : 'Adicionar' + (p.sel.length ? ' (' + p.sel.length + ')' : '')}</button>`) +
     `<label class="search">${icon('search')}<input type="search" placeholder="Buscar exercício" value="${esc(p.q)}" data-f="pickq" autocomplete="off"></label>
     ${muscleChips(p.m, 'pickMuscle')}
     <div class="list" id="picklist">${pickRows()}</div>`;
@@ -1438,7 +1440,7 @@ const A = {
   backupLater() { S.backupSnooze = Date.now() + 2 * DAY; save(); render(); },
   newMeta() {
     menu('Nova meta', [
-      { label: 'Carga em um exercício', fn: () => { closeModal(); openPicker(ids => { if (ids[0]) openGoalForm('carga', ids[0]); }); } },
+      { label: 'Carga em um exercício', fn: () => { closeModal(); openPicker(ids => { if (ids[0]) openGoalForm('carga', ids[0]); }, true); } },
       { label: 'Treinos por semana', fn: () => { closeModal(); openGoalForm('frequencia'); } }
     ]);
   },
@@ -1480,13 +1482,14 @@ const A = {
   },
   pickToggle(el) {
     const p = ui.pick, i = p.sel.indexOf(el.dataset.id);
-    if (i >= 0) p.sel.splice(i, 1); else p.sel.push(el.dataset.id);
+    if (i >= 0) p.sel.splice(i, 1); else if (p.single) p.sel = [el.dataset.id]; else p.sel.push(el.dataset.id);
     rerenderTopModal();
   },
   pickMuscle(el) { ui.pick.m = el.dataset.m; rerenderTopModal(); },
   pickDone() { const p = ui.pick; closeModal(); p.onDone(p.sel); ui.pick = null; },
   exMuscle(el) { ui.exMuscle = el.dataset.m; render(); },
-  exDetail(el) { const id = el.dataset.id; ui.detailCtx = el.dataset.ctx || exContexts(id)[0] || ''; openModal(() => exDetailView(id)); },
+  // data-ctx="*": abre em "Todas" (Recordes mostra o máximo de todas as rotinas)
+  exDetail(el) { const id = el.dataset.id, c = el.dataset.ctx; ui.detailCtx = c === '*' ? '' : c || exContexts(id)[0] || ''; openModal(() => exDetailView(id)); },
   detailCtx(el) { ui.detailCtx = el.dataset.ctx; rerenderTopModal(); },
   workoutDetail(el) { const id = el.dataset.id; openModal(() => workoutDetailView(id)); },
   workoutMenu(el) {
@@ -1588,7 +1591,7 @@ const A = {
     const items = [
       { label: 'Adicionar séries de aquecimento', fn: () => { closeModal(); addWarmups(e, scopeCtx(scope)); after(); } },
       { label: 'Calculadora de anilhas', fn: () => { closeModal(); const ws = e.sets.find(s => working(s) && s.w) || lastSetsFor(e.exId, scopeCtx(scope)).find(s => working(s) && s.w); ui.plateKg = ws ? ws.w : 0; openModal(() => plateView(ui.plateKg)); } },
-      { label: 'Trocar exercício', fn: () => { closeModal(); openPicker(ids => { if (ids[0]) { if (ids[0] !== e.exId) delete e.prog; e.exId = ids[0]; e.sets.forEach(s => { s.pr = []; }); after(); } }); } }
+      { label: 'Trocar exercício', fn: () => { closeModal(); openPicker(ids => { if (ids[0]) { if (ids[0] !== e.exId) delete e.prog; e.exId = ids[0]; e.sets.forEach(s => { s.pr = []; }); after(); } }, true); } }
     ];
     if (ei > 0) items.push({ label: 'Mover para cima', fn: () => { closeModal(); o.exercises.splice(ei - 1, 0, o.exercises.splice(ei, 1)[0]); after(); } });
     if (ei < o.exercises.length - 1) items.push({ label: 'Mover para baixo', fn: () => { closeModal(); o.exercises.splice(ei + 1, 0, o.exercises.splice(ei, 1)[0]); after(); } });
@@ -1700,7 +1703,9 @@ const A = {
       const touch = matchMedia('(pointer: coarse)').matches;
       if (touch && navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({ files: [file], title: 'Backup Fit Training' });
-        S.lastBackup = Date.now(); save(); closeAllModals(); render(); toast('Backup salvo');
+        S.lastBackup = Date.now(); save();
+        if (ui.modals.length) rerenderTopModal(); else render(); // o resumo (ou as configurações) continua aberto
+        toast('Backup salvo');
         return;
       }
     } catch (err) {

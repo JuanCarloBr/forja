@@ -385,6 +385,7 @@ details summary { cursor: pointer; padding: 12px 0 4px; font-size: 14px; min-hei
 /* interruptor */
 .toggle { width: 50px; height: 30px; border-radius: 999px; background: var(--surface-3); position: relative; transition: background .2s; flex: none; }
 .toggle i { position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--muted); transition: transform .2s cubic-bezier(.2, .8, .2, 1), background .2s; }
+.toggle::before { content: ""; position: absolute; inset: -7px -2px; } /* área de toque de 44px sem mudar o desenho */
 .toggle.on { background: var(--accent); }
 .toggle.on i { transform: translateX(20px); background: #fff; }
 
@@ -397,6 +398,9 @@ details summary { cursor: pointer; padding: 12px 0 4px; font-size: 14px; min-hei
 @keyframes drop { from { transform: translateY(10px); opacity: 0; } }
 body.in-workout #toast-root { bottom: calc(28px + var(--safe-b)); }
 body.in-workout:has(#restbar:not([hidden])) #toast-root { bottom: calc(150px + var(--safe-b)); }
+/* treino minimizado com descanso: a barra do descanso fica entre as abas e a do treino */
+body:not(.in-workout):has(#activebar:not([hidden])):has(#restbar:not([hidden])) { padding-bottom: calc(var(--tabs-h) + var(--safe-b) + 230px); }
+body:not(.in-workout):has(#activebar:not([hidden])):has(#restbar:not([hidden])) #toast-root { bottom: calc(var(--tabs-h) + var(--safe-b) + 210px); }
 body:not(.in-workout):has(#activebar:not([hidden])) #toast-root { bottom: calc(var(--tabs-h) + var(--safe-b) + 90px); }
 
 /* lembrete, mudanças na rotina */
