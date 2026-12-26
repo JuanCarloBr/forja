@@ -41,8 +41,16 @@ function save() { clearTimeout(saveTimer); saveTimer = setTimeout(flush, 200); }
 let saveWarned = false;
 function flush() {
   clearTimeout(saveTimer);
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); saveWarned = false; }
+  const data = JSON.stringify(S);
+  try { localStorage.setItem(STORE_KEY, data); saveWarned = false; }
   catch (e) {
+    // Sem espaço: a cópia automática de proteção sai primeiro, para os treinos nunca deixarem de ser salvos.
+    try {
+      if (localStorage.getItem(STORE_KEY + '.copia-v21')) {
+        localStorage.removeItem(STORE_KEY + '.copia-v21');
+        localStorage.setItem(STORE_KEY, data); saveWarned = false; return;
+      }
+    } catch (e2) { /* continua sem espaço: avisa abaixo */ }
     if (!saveWarned && typeof toast === 'function') { saveWarned = true; toast('Não foi possível salvar. Verifique o espaço do aparelho e faça um backup.'); }
   }
 }
@@ -271,6 +279,12 @@ function progView() {
       <div class="chips wrap">${[1, 2, 2.5, 5, 10, 0].map(v => `<button class="chip ${d.inc === v ? 'on' : ''}" data-a="progInc" data-v="${v}">${v ? '+' + fmtW(v) + ' ' + unit() : 'Só reps'}</button>`).join('')}</div></div>
     <button class="btn primary block" data-a="progSave">Salvar</button>
     <button class="btn ghost block" data-a="progReset">Usar padrão do equipamento</button></div>`;
+}
+// Séries de uma rotina ao começar o treino: com histórico do exercício nesta rotina, começam vazias
+// para os campos mostrarem a meta de hoje; na primeira vez, usam os valores guardados na rotina.
+function startSets(e, ctx) {
+  const fresh = lastSetsFor(e.exId, ctx).length > 0;
+  return e.sets.map(s => fresh ? newSet(s.type || 'N') : newSet(s.type || 'N', s.w, s.r));
 }
 function progAfter(scope) { if (scope === 'active') { save(); render(); } else rerenderTopModal(); }
 // Série equivalente da última vez nesta rotina. Série a mais que da última vez compara com a última de trabalho.
@@ -1164,7 +1178,7 @@ const A = {
     const r = S.routines.find(x => x.id === el.dataset.id);
     if (!r) return;
     startWorkout(r.name, r.exercises.map(e => ({ exId: e.exId, notes: e.notes || '', rest: e.rest, prog: e.prog,
-      sets: e.sets.map(s => newSet(s.type || 'N', s.w, s.r)) })), r.id);
+      sets: startSets(e, 'r:' + r.id) })), r.id);
   },
   seedDemo() { seedDemo(); },
   addTemplate(el) { addTemplate(+el.dataset.i); save(); render(); toast('Rotina adicionada'); },
@@ -1244,7 +1258,7 @@ const A = {
     if (!w) return;
     menu(w.name, [
       { label: 'Editar treino', fn: () => { closeAllModals(); openWorkoutEditor(w); } },
-      { label: 'Repetir este treino', fn: () => { closeAllModals(); startWorkout(w.name, w.exercises.map(e => ({ exId: e.exId, notes: e.notes, rest: e.rest, prog: e.prog, sets: e.sets.map(s => newSet(s.type, s.w, s.r)) })), w.routineId); } },
+      { label: 'Repetir este treino', fn: () => { closeAllModals(); startWorkout(w.name, w.exercises.map(e => ({ exId: e.exId, notes: e.notes, rest: e.rest, prog: e.prog, sets: startSets(e, ctxOf(w)) })), w.routineId); } },
       { label: 'Salvar como rotina', fn: () => { S.routines.push({ id: uid(), name: w.name, exercises: w.exercises.map(e => ({ exId: e.exId, rest: e.rest, notes: e.notes || '', prog: e.prog, sets: e.sets.map(s => ({ type: s.type, w: s.w, r: s.r })) })) }); save(); closeAllModals(); render(); toast('Rotina criada'); } },
       { label: 'Apagar treino', danger: true, fn: () => { closeModal(); confirmBox('Apagar treino?', 'Isso não pode ser desfeito.', 'Apagar', () => { S.workouts = S.workouts.filter(x => x !== w); recomputeAllPRs(); save(); closeAllModals(); render(); }); } }
     ]);

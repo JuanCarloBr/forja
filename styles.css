@@ -463,3 +463,5 @@ body.dragging-ex .excard:not(.dragging) { transition: transform .15s; }
 .stepper b { min-width: 40px; text-align: center; font-size: 24px; }
 .stepper .icon-btn { background: var(--surface-2); color: var(--fg); font-size: 24px; font-weight: 600; }
 .chips.wrap { flex-wrap: wrap; overflow: visible; padding: 10px 0 0; }
+/* chips da janela da faixa: alvo de toque de 44px */
+.chips.wrap .chip { min-height: 44px; }
