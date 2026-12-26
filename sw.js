@@ -3,7 +3,7 @@
 const CACHE = 'forja-v22';
 // Fotos dos exercícios: cache separado que sobrevive às atualizações do app.
 const IMG_CACHE = 'forja-img-v1';
-const ASSETS = ['./', 'index.html', 'styles.css', 'data.js', 'progressao.js', 'inicio.js', 'metas.js', 'proxima.js', 'resumo.js', 'evolucao.js', 'evolucao-dados.js', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'fonts/archivo-latin.woff2', 'fonts/archivo-latin-ext.woff2'];
+const ASSETS = ['./', 'index.html', 'styles.css', 'data.js', 'progressao.js', 'inicio.js', 'metas.js', 'proxima.js', 'resumo.js', 'evolucao.js', 'evolucao-dados.js', 'comida.js', 'alimentos-taco.js', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'fonts/archivo-latin.woff2', 'fonts/archivo-latin-ext.woff2'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE)

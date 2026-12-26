@@ -316,7 +316,8 @@ const ICON = {
   edit: '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
   left: '<path d="m15 18-6-6 6-6"/>', right: '<path d="m9 18 6-6-6-6"/>',
   up: '<path d="m6 15 6-6 6 6"/>',
-  flame: '<path d="M12 21c-3.9 0-7-2.8-7-6.6 0-2.6 1.4-4.5 3-6.1.3 1.6 1 2.7 2.1 3.3C10 8 11.4 5.2 14 3c.4 3 1.6 4.6 3 6.2 1.3 1.5 2 3 2 5.2C19 18.2 15.9 21 12 21z"/>'
+  flame: '<path d="M12 21c-3.9 0-7-2.8-7-6.6 0-2.6 1.4-4.5 3-6.1.3 1.6 1 2.7 2.1 3.3C10 8 11.4 5.2 14 3c.4 3 1.6 4.6 3 6.2 1.3 1.5 2 3 2 5.2C19 18.2 15.9 21 12 21z"/>',
+  food: '<path d="M5 3v5a3 3 0 0 0 6 0V3M8 3v18M19 21V3c-2 1-3.5 3.5-3.5 7v4H19"/>' // garfo e faca (aba Comida)
 };
 const icon = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
 
@@ -335,7 +336,7 @@ function render() {
 }
 
 function renderTabs() {
-  const tabs = [['home', 'Início', 'home'], ['train', 'Treinar', 'train'], ['exercises', 'Exercícios', 'list'], ['profile', 'Perfil', 'user']];
+  const tabs = [['home', 'Início', 'home'], ['train', 'Treinar', 'train'], ['comida', 'Comida', 'food'], ['exercises', 'Exercícios', 'list'], ['profile', 'Perfil', 'user']];
   $('#tabs').innerHTML = tabs.map(([id, label, ic]) =>
     `<button class="tab ${ui.tab === id ? 'on' : ''}" data-a="tab" data-id="${id}" aria-label="${label}">${icon(ic)}<span>${label}</span></button>`).join('');
 }
@@ -743,7 +744,7 @@ function bodySection() {
   </section>`;
 }
 
-const VIEWS = { home: viewHome, train: viewTrain, exercises: viewExercises, profile: viewProfile };
+const VIEWS = { home: viewHome, train: viewTrain, comida: viewComida, exercises: viewExercises, profile: viewProfile };
 
 /* ---------- tela de treino ativo ---------- */
 function viewWorkout() {
@@ -2053,6 +2054,325 @@ Object.assign(A, {
   }
 });
 
+/* ---------- Comida: diário com calorias e macros ---------- */
+// Guardada à parte ("fit.comida.v1"), longe dos treinos ("forja.v1"): nada aqui lê ou grava S.
+// Regras e contas em comida.js; alimentos da tabela TACO em alimentos-taco.js.
+const COMIDA = window.Comida || null; // sem o arquivo, a aba avisa e o resto do app segue normal
+const COMIDA_KEY = 'fit.comida.v1';
+function loadComida() {
+  if (!COMIDA) return null;
+  let raw = null;
+  try { raw = localStorage.getItem(COMIDA_KEY); } catch (e) { return COMIDA.estadoVazio(); }
+  if (!raw) return COMIDA.estadoVazio();
+  try { return COMIDA.normalizar(JSON.parse(raw)); }
+  catch (e) {
+    // ilegível: guarda uma cópia antes que o próximo salvamento escreva por cima
+    try { localStorage.setItem(COMIDA_KEY + '.corrupt', raw); } catch (e2) { /* ignorado */ }
+    return COMIDA.estadoVazio();
+  }
+}
+let SC = loadComida();
+let comidaWarned = false;
+function saveComida() {
+  try { localStorage.setItem(COMIDA_KEY, JSON.stringify(SC)); comidaWarned = false; }
+  catch (e) { if (!comidaWarned) { comidaWarned = true; toast('Não foi possível salvar a alimentação. Verifique o espaço do aparelho.'); } }
+}
+
+// Base da busca: meus alimentos e a TACO (nome sem acento calculado uma vez só).
+let tacoCache = null;
+function tacoBase() {
+  if (!tacoCache) tacoCache = (window.TACO || []).map(l => Object.assign(COMIDA.daTaco(l), { n: COMIDA.norm(l[1]) }));
+  return tacoCache;
+}
+function meuFood(m) { return { ref: 'm:' + m.id, nome: m.nome, kcal: m.kcal, p: m.p, c: m.c, g: m.g, porcao: m.porcao, meu: true }; }
+function comidaBase() { return SC.meus.map(meuFood).concat(tacoBase()); }
+function comidaFood(ref) {
+  if (ref.startsWith('m:')) { const m = SC.meus.find(x => 'm:' + x.id === ref); return m ? meuFood(m) : null; }
+  return tacoBase().find(a => a.ref === ref) || null;
+}
+const comidaHoje = () => COMIDA.diaKey(Date.now());
+// Dia aberto no diário: hoje, ou um dia anterior escolhido nas setas (nunca depois de hoje).
+function comidaKey() { const h = comidaHoje(); return ui.comidaDia && ui.comidaDia < h ? ui.comidaDia : h; }
+const mealOf = id => COMIDA.REFEICOES.find(r => r.id === id) || COMIDA.REFEICOES[0];
+const fmtG = v => fmtNum(v, 1);
+// Mais usados nos últimos 30 dias, com os valores atuais do alimento e a última quantidade.
+function comidaRecentes() {
+  return COMIDA.recentes(SC.dias, comidaHoje(), 8).map(r => {
+    const a = comidaFood(r.ref) || (r.ref.startsWith('m:') ? null : r); // um meu apagado sai da lista
+    return a && Object.assign({}, a, { gramas: r.gramas });
+  }).filter(Boolean);
+}
+
+// Linha de alimento: nome e kcal; embaixo, gramas e P, C, G alinhados em colunas.
+function foodRowHtml(a, gramas, attrs, tag = '', verbo = '') {
+  const v = COMIDA.valores(a, gramas);
+  const label = `${verbo}${a.nome}: ${fmtG(gramas)} gramas, ${fmtNum(v.kcal, 0)} kcal, proteína ${fmtG(v.p)} g, carboidrato ${fmtG(v.c)} g, gordura ${fmtG(v.g)} g`;
+  return `<button class="frow" ${attrs} aria-label="${esc(label)}">
+    <span class="frow-name">${esc(a.nome)}${tag}</span><b class="frow-kcal num">${fmtNum(v.kcal, 0)}</b>
+    <span class="frow-mac num"><span>${fmtG(gramas)} g</span><span><i>P</i>${fmtG(v.p)}</span><span><i>C</i>${fmtG(v.c)}</span><span><i>G</i>${fmtG(v.g)}</span></span>
+    <span class="frow-un">kcal</span></button>`;
+}
+
+function viewComida() {
+  const head = `<header class="head"><h1>Comida</h1>${COMIDA ? `<button class="icon-btn" data-a="comidaConfig" aria-label="Metas e dados da comida">${icon('gear')}</button>` : ''}</header>`;
+  if (!COMIDA) return head + '<p class="muted card">Não foi possível abrir a alimentação. Feche o app e abra de novo com internet.</p>';
+  const hoje = comidaHoje(), key = comidaKey(), dia = SC.dias[key] || {};
+  return head + `<div class="daynav">
+      <button class="icon-btn" data-a="comidaDia" data-d="-1" aria-label="Dia anterior">${icon('left')}</button>
+      <div class="grow"><b>${esc(COMIDA.rotuloDia(key, hoje))}</b>${key !== hoje ? '<button class="linkbtn" data-a="comidaVoltar">Voltar para hoje</button>' : ''}</div>
+      <button class="icon-btn" data-a="comidaDia" data-d="1" aria-label="Próximo dia" ${key >= hoje ? 'disabled' : ''}>${icon('right')}</button>
+    </div>
+    ${comidaTotal(COMIDA.totalDia(dia))}
+    ${COMIDA.REFEICOES.map(r => mealHtml(r, dia, key, hoje)).join('')}`;
+}
+// Total do dia contra as metas: barra só onde há meta, roxa; proteína fica verde ao bater a meta.
+function comidaTotal(t) {
+  const pr = COMIDA.progresso(t, SC.metas);
+  const bar = p => p ? `<div class="track" aria-hidden="true"><i style="width:${(p.frac * 100).toFixed(0)}%"></i></div>` : '';
+  const mac = [['p', 'Proteína'], ['c', 'Carboidrato'], ['g', 'Gordura']].map(([k, nome]) => {
+    const p = pr[k];
+    return `<div><span>${nome}</span><b class="num${k === 'p' && p && p.bateu ? ' up' : ''}">${fmtG(t[k])}${p ? '' : ' <small>g</small>'}</b>${p ? `<small class="ctot-de">de ${fmtNum(p.meta, 0)} g</small>` : ''}${bar(p)}</div>`;
+  }).join('');
+  const semMeta = !pr.kcal && !pr.p && !pr.c && !pr.g;
+  return `<section class="card ctot" aria-label="Total do dia">
+    <div class="ctot-top"><b class="ctot-kcal num">${fmtNum(t.kcal, 0)}</b><span class="muted">${pr.kcal ? `de ${fmtNum(pr.kcal.meta, 0)} kcal` : 'kcal'}</span></div>
+    ${bar(pr.kcal)}
+    <div class="ctot-mac">${mac}</div>
+    ${semMeta ? '<button class="linkbtn ctot-hint" data-a="comidaConfig">Definir metas do dia</button>' : ''}
+  </section>`;
+}
+function mealHtml(r, dia, key, hoje) {
+  const itens = dia[r.id] || [];
+  const ontem = !itens.length && ((SC.dias[COMIDA.somaDias(key, -1)] || {})[r.id] || []).length > 0;
+  const meal = r.nome.toLowerCase();
+  return `<section class="meal">
+    <div class="meal-head"><h2 class="sec">${r.nome}</h2>${itens.length ? `<span class="num">${fmtNum(COMIDA.totalRefeicao(itens).kcal, 0)} <small>kcal</small></span>` : ''}</div>
+    ${itens.length ? `<div class="flist">${itens.map(it => foodRowHtml(it, it.gramas, `data-a="foodEdit" data-m="${r.id}" data-id="${esc(it.id)}"`, '', 'Editar ')).join('')}</div>` : ''}
+    <div class="meal-actions">
+      <button class="restlink" data-a="foodAdd" data-m="${r.id}" aria-label="Adicionar alimento ao ${meal}">${icon('plus')} Alimento</button>
+      ${ontem ? `<button class="restlink addlink" data-a="foodRepeat" data-m="${r.id}">${key === hoje ? 'Repetir ontem' : 'Repetir dia anterior'}</button>` : ''}
+    </div>
+  </section>`;
+}
+
+// Janela de adicionar: busca e mais usados; depois de escolher, a quantidade em gramas.
+function foodSheet() {
+  const f = ui.food;
+  if (f.sel) return foodAmountView();
+  return sheetHead(esc('Adicionar ao ' + mealOf(f.meal).nome.toLowerCase())) +
+    `<label class="search">${icon('search')}<input type="search" placeholder="Buscar alimento" value="${esc(f.q)}" data-f="foodq" autocomplete="off" enterkeyhint="search" aria-label="Buscar alimento"></label>
+    <div class="list" id="foodlist">${foodPickRows()}</div>`;
+}
+function foodPickRows() {
+  const q = ui.food.q.trim();
+  const create = `<button class="exrow create" data-a="foodCreate"><span class="avatar plus">${icon('plus')}</span>
+    <span class="grow"><b>${q ? `Criar “${esc(q)}”` : 'Criar alimento'}</b><small class="muted">Com os valores do rótulo ou da sua receita</small></span></button>`;
+  const row = a => {
+    const g = a.gramas || a.porcao || 100;
+    return foodRowHtml(a, g, `data-a="foodPick" data-ref="${esc(a.ref)}" data-g="${g}"`, a.meu ? ' <span class="tag">Meu</span>' : '');
+  };
+  if (!q) {
+    const rec = comidaRecentes();
+    return create + (rec.length ? `<p class="flist-h">Mais usados nos últimos 30 dias</p><div class="flist">${rec.map(row).join('')}</div>`
+      : '<p class="muted pad">Busque pelo nome, como arroz, frango ou banana. Os valores vêm da tabela TACO.</p>');
+  }
+  const list = COMIDA.buscar(comidaBase(), q, 40);
+  return create + (list.length ? `<div class="flist">${list.map(row).join('')}</div>`
+    : '<p class="muted pad">Nenhum alimento com esse nome. Tente outra palavra ou crie o seu.</p>');
+}
+function foodAmountView() {
+  const f = ui.food, a = f.sel, meal = mealOf(f.meal).nome.toLowerCase();
+  const src = String(a.ref || '').startsWith('m:') ? 'Meu alimento' : 'Tabela TACO';
+  return sheetHead(f.edit ? 'Editar quantidade' : esc('Adicionar ao ' + meal)) + `<div class="pad stack">
+    <div class="fsel"><b>${esc(a.nome)}</b><small class="muted">${src}: ${fmtNum(a.kcal, 0)} kcal em 100 g</small></div>
+    <label class="field"><span>Quantidade em gramas</span>
+      <input class="cell qty num" inputmode="decimal" enterkeyhint="done" value="${f.gramas ? String(f.gramas).replace('.', ',') : ''}" data-f="foodg" id="foodg" autocomplete="off"></label>
+    <dl class="facts two" id="foodvals">${foodVals()}</dl>
+    ${f.edit
+      ? `<button class="btn primary block" data-a="foodUpdate">Salvar quantidade</button>
+        <button class="btn danger-ghost block" data-a="foodRemove">${esc('Remover do ' + meal)}</button>`
+      : `<button class="btn primary block" data-a="foodSave">${esc('Adicionar ao ' + meal)}</button>
+        <button class="btn ghost block" data-a="foodBack">Escolher outro alimento</button>`}
+  </div>`;
+}
+function foodVals() {
+  const v = COMIDA.valores(ui.food.sel, ui.food.gramas || 0);
+  return `<div><dt>Calorias</dt><dd class="num">${fmtNum(v.kcal, 0)} kcal</dd></div>
+    <div><dt>Proteína</dt><dd class="num">${fmtG(v.p)} g</dd></div>
+    <div><dt>Carboidrato</dt><dd class="num">${fmtG(v.c)} g</dd></div>
+    <div><dt>Gordura</dt><dd class="num">${fmtG(v.g)} g</dd></div>`;
+}
+
+// Configurações da comida: metas do dia, meus alimentos, exportar e importar, fonte da tabela.
+function comidaConfigView() {
+  const m = SC.metas;
+  const row = (k, nome, un) => `<div class="trow"><span class="grow">${nome}<small class="muted">${un} por dia</small></span>
+    <input class="cell num" inputmode="numeric" value="${m[k] ?? ''}" placeholder="—" data-f="cmeta" data-k="${k}" aria-label="Meta de ${nome.toLowerCase()} em ${un} por dia"></div>`;
+  return sheetHead('Comida') + `<div class="pad stack">
+    <div><b class="cfg-t">Metas do dia</b><p class="muted small">Deixe em branco o que você não quer acompanhar.</p>
+      ${row('kcal', 'Calorias', 'kcal')}${row('p', 'Proteína', 'g')}${row('c', 'Carboidrato', 'g')}${row('g', 'Gordura', 'g')}</div>
+    <button class="btn block" data-a="foodMine">Meus alimentos (${SC.meus.length})</button>
+    <hr>
+    <button class="btn block" data-a="comidaExport">Exportar alimentação (JSON)</button>
+    <label class="btn block">Importar alimentação<input type="file" accept="application/json,.json" hidden data-f="comidaImport"></label>
+    <p class="muted small">Importar só adiciona registros, alimentos e metas vazias: nada do que já está aqui é apagado. A alimentação não entra no backup dos treinos, então exporte ela aqui.</p>
+    <hr>
+    <p class="muted small">Valores dos alimentos: Tabela Brasileira de Composição de Alimentos (TACO), 4ª edição revisada e ampliada. NEPA/Unicamp, Campinas, 2011. Valores por 100 g da parte comestível.</p>
+  </div>`;
+}
+function foodMineView() {
+  const list = SC.meus.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  return sheetHead('Meus alimentos') + `<div class="pad"><button class="btn primary block" data-a="foodMineNew">${icon('plus')} Criar alimento</button></div>
+    ${list.length ? `<div class="flist">${list.map(m => foodRowHtml(meuFood(m), m.porcao || 100, `data-a="foodMineEdit" data-id="${esc(m.id)}"`, '', 'Editar ')).join('')}</div>`
+      : '<p class="muted pad">Crie aqui o que você come e não está na tabela: o pão da padaria, um suplemento, uma receita sua. Use os valores do rótulo.</p>'}`;
+}
+function openFoodEditor(m, nome, onSaved) {
+  if (m && m.porcao) { const v = COMIDA.valores(m, m.porcao); ui.newFood = { id: m.id, nome: m.nome, modo: 'porcao', porcao: m.porcao, ...v }; }
+  else if (m) ui.newFood = { id: m.id, nome: m.nome, modo: '100', porcao: null, kcal: m.kcal, p: m.p, c: m.c, g: m.g };
+  else ui.newFood = { id: null, nome: nome || '', modo: '100', porcao: null, kcal: null, p: null, c: null, g: null, onSaved };
+  openModal(foodEditorView);
+}
+function foodEditorView() {
+  const n = ui.newFood, val = v => v === null || v === undefined ? '' : String(v).replace('.', ',');
+  const row = (k, nome, un) => `<div class="trow"><span class="grow">${nome} (${un})</span>
+    <input class="cell num" inputmode="decimal" value="${val(n[k])}" placeholder="0" data-f="nf" data-k="${k}" aria-label="${nome} em ${un}"></div>`;
+  const porcao = n.modo === 'porcao';
+  return sheetHead(n.id ? 'Editar alimento' : 'Criar alimento') + `<div class="pad stack">
+    <label class="field"><span>Nome</span><input class="input" placeholder="Ex.: Pão de queijo da padaria" value="${esc(n.nome)}" data-f="nf" data-k="nome" maxlength="60" autocomplete="off"></label>
+    <div class="nf-modo"><span class="muted small">Os valores do rótulo são de</span>
+      <div class="seg"><button class="${porcao ? '' : 'on'}" data-a="nfModo" data-v="100">100 g</button><button class="${porcao ? 'on' : ''}" data-a="nfModo" data-v="porcao">Uma porção</button></div></div>
+    ${porcao ? `<label class="field"><span>Tamanho da porção (g)</span><input class="input" inputmode="decimal" value="${val(n.porcao)}" placeholder="Ex.: 30" data-f="nf" data-k="porcao" autocomplete="off"></label>` : ''}
+    <div>${row('kcal', 'Calorias', 'kcal')}${row('p', 'Proteína', 'g')}${row('c', 'Carboidrato', 'g')}${row('g', 'Gordura', 'g')}</div>
+    <button class="btn primary block" data-a="foodMineSave">Salvar alimento</button>
+    ${n.id ? `<p class="muted small">Mudar os valores não muda o que você já registrou no diário.</p>
+      <button class="btn danger-ghost block" data-a="foodMineDel">Apagar alimento</button>` : ''}
+  </div>`;
+}
+// Atualiza só a tela da Comida por trás da janela (sem redesenhar a janela e perder o campo em foco).
+function comidaViewOnly() { if (ui.tab === 'comida' && !(S.active && ui.workoutOpen)) $('#view').innerHTML = viewComida(); }
+const gramasOk = g => g > 0 && g <= 5000;
+
+Object.assign(A, {
+  comidaDia(el) {
+    const k = COMIDA.somaDias(comidaKey(), +el.dataset.d);
+    ui.comidaDia = k < comidaHoje() ? k : null; render();
+  },
+  comidaVoltar() { ui.comidaDia = null; render(); },
+  comidaConfig() { openModal(comidaConfigView); },
+  foodAdd(el) { ui.food = { key: comidaKey(), meal: el.dataset.m, q: '', sel: null, gramas: 100, edit: null }; openModal(foodSheet); },
+  foodPick(el) {
+    const ref = el.dataset.ref;
+    const a = comidaFood(ref) || comidaRecentes().find(x => x.ref === ref);
+    if (!a) return;
+    ui.food.sel = a; ui.food.gramas = num(el.dataset.g) || a.porcao || 100;
+    rerenderTopModal();
+    const g = $('#foodg'); if (g) g.focus();
+  },
+  foodBack() { ui.food.sel = null; rerenderTopModal(); },
+  foodSave() {
+    const f = ui.food, a = f.sel;
+    if (!gramasOk(f.gramas)) { toast('Informe a quantidade em gramas'); return; }
+    const dia = SC.dias[f.key] = SC.dias[f.key] || {};
+    (dia[f.meal] = dia[f.meal] || []).push({ id: uid(), ref: a.ref, nome: a.nome, gramas: f.gramas, kcal: a.kcal, p: a.p, c: a.c, g: a.g });
+    saveComida(); ui.food = null; closeModal(); render();
+    toast('Adicionado ao ' + mealOf(f.meal).nome.toLowerCase(), 'check');
+  },
+  foodEdit(el) {
+    const key = comidaKey(), it = ((SC.dias[key] || {})[el.dataset.m] || []).find(x => x.id === el.dataset.id);
+    if (!it) return;
+    ui.food = { key, meal: el.dataset.m, q: '', sel: it, gramas: it.gramas, edit: it.id };
+    openModal(foodSheet);
+  },
+  foodUpdate() {
+    const f = ui.food;
+    if (!gramasOk(f.gramas)) { toast('Informe a quantidade em gramas'); return; }
+    const it = ((SC.dias[f.key] || {})[f.meal] || []).find(x => x.id === f.edit);
+    if (it) { it.gramas = f.gramas; saveComida(); }
+    ui.food = null; closeModal(); render();
+  },
+  foodRemove() {
+    const f = ui.food, dia = SC.dias[f.key];
+    if (dia && dia[f.meal]) {
+      dia[f.meal] = dia[f.meal].filter(x => x.id !== f.edit);
+      if (!dia[f.meal].length) delete dia[f.meal];
+      if (!Object.keys(dia).length) delete SC.dias[f.key];
+      saveComida();
+    }
+    ui.food = null; closeModal(); render();
+    toast('Removido do ' + mealOf(f.meal).nome.toLowerCase());
+  },
+  foodRepeat(el) {
+    const key = comidaKey(), meal = el.dataset.m;
+    const copia = COMIDA.repetir(SC.dias, key, meal, uid);
+    if (!copia.length) return;
+    const dia = SC.dias[key] = SC.dias[key] || {};
+    dia[meal] = (dia[meal] || []).concat(copia);
+    saveComida(); render();
+    toast(copia.length === 1 ? '1 alimento copiado' : `${copia.length} alimentos copiados`, 'check');
+  },
+  foodCreate() {
+    // cria um alimento no meio do registro e já deixa ele escolhido
+    openFoodEditor(null, ui.food.q.trim(), id => {
+      const a = comidaFood('m:' + id);
+      if (a) { ui.food.sel = a; ui.food.gramas = a.porcao || 100; }
+      rerenderTopModal();
+    });
+  },
+  foodMine() { openModal(foodMineView); },
+  foodMineNew() { openFoodEditor(null, ''); },
+  foodMineEdit(el) { const m = SC.meus.find(x => x.id === el.dataset.id); if (m) openFoodEditor(m); },
+  nfModo(el) { ui.newFood.modo = el.dataset.v; rerenderTopModal(); },
+  foodMineSave() {
+    const n = ui.newFood, porcao = n.modo === 'porcao' ? n.porcao : 100;
+    const a = { nome: (n.nome || '').trim(), kcal: n.kcal, p: n.p || 0, c: n.c || 0, g: n.g || 0, porcao };
+    const err = COMIDA.validarAlimento(a);
+    if (err) { toast(err); return; }
+    if (SC.meus.some(m => m.id !== n.id && norm(m.nome) === norm(a.nome))) { toast('Você já tem um alimento com esse nome'); return; }
+    const v = COMIDA.porCem(a, porcao);
+    const dados = { nome: a.nome, kcal: v.kcal, p: v.p, c: v.c, g: v.g };
+    if (n.modo === 'porcao') dados.porcao = porcao;
+    let id = n.id;
+    if (id) { const m = SC.meus.find(x => x.id === id); if (!m) return; delete m.porcao; Object.assign(m, dados); }
+    else { id = uid(); SC.meus.push({ id, ...dados }); }
+    saveComida();
+    const onSaved = n.onSaved;
+    ui.newFood = null; closeModal();
+    if (onSaved) onSaved(id); else renderModals(true); // a lista e a contagem nas janelas de baixo
+    toast(n.id ? 'Alimento atualizado' : 'Alimento criado', 'check');
+  },
+  foodMineDel() {
+    const m = SC.meus.find(x => x.id === ui.newFood.id);
+    if (!m) return;
+    confirmBox('Apagar alimento?', `“${m.nome}” sai de Meus alimentos. O que você já registrou no diário continua igual.`, 'Apagar', () => {
+      SC.meus = SC.meus.filter(x => x.id !== m.id); saveComida();
+      ui.newFood = null; closeModal(); renderModals(true); toast('Alimento apagado');
+    });
+  },
+  async comidaExport() {
+    const name = `fit-training-alimentacao-${comidaHoje()}.json`;
+    const text = JSON.stringify(COMIDA.exportar(SC, Date.now()), null, 2);
+    // No celular, abre a folha de compartilhar; no computador, baixa o arquivo (como o backup dos treinos).
+    try {
+      const file = new File([text], name, { type: 'application/json' });
+      const touch = matchMedia('(pointer: coarse)').matches;
+      if (touch && navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: 'Alimentação Fit Training' });
+        toast('Alimentação exportada', 'check');
+        return;
+      }
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      /* outro erro: cai no download */
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    toast('Alimentação exportada', 'check');
+  }
+});
+
 document.addEventListener('input', e => {
   const el = e.target, f = el.dataset && el.dataset.f;
   if (!f || !f.startsWith('evo')) return;
@@ -2081,6 +2401,50 @@ document.addEventListener('change', e => {
     if (!comum.includes(k.pose) && comum.length) k.pose = comum[0];
     rerenderTopModal();
   }
+});
+document.addEventListener('input', e => {
+  const el = e.target, f = el.dataset.f;
+  if (!COMIDA || !f) return;
+  if (f === 'foodq' && ui.food) { ui.food.q = el.value; const l = $('#foodlist'); if (l) l.innerHTML = foodPickRows(); }
+  else if (f === 'foodg' && ui.food) {
+    const v = num(el.value);
+    ui.food.gramas = v === null ? 0 : Math.round(v * 10) / 10;
+    const d = $('#foodvals'); if (d) d.innerHTML = foodVals();
+  } else if (f === 'cmeta') {
+    const v = num(el.value);
+    SC.metas[el.dataset.k] = v && v > 0 ? Math.round(v) : null;
+    saveComida(); comidaViewOnly();
+  } else if (f === 'nf' && ui.newFood) { const k = el.dataset.k; ui.newFood[k] = k === 'nome' ? el.value : num(el.value); }
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || !COMIDA || !e.target.dataset) return;
+  const f = e.target.dataset.f;
+  if (f === 'foodg' && ui.food) { e.preventDefault(); if (ui.food.edit) A.foodUpdate(); else A.foodSave(); }
+  else if (f === 'foodq') { e.preventDefault(); e.target.blur(); }
+});
+// Importar só adiciona (regra em comida.js); recusa o backup dos treinos com um aviso.
+document.addEventListener('change', e => {
+  const el = e.target;
+  if (!COMIDA || el.dataset.f !== 'comidaImport' || !el.files[0]) return;
+  const file = el.files[0];
+  el.value = ''; // permite escolher o mesmo arquivo de novo
+  const rd = new FileReader();
+  rd.onload = () => {
+    let d;
+    try { d = JSON.parse(rd.result); } catch (err) { toast('Arquivo inválido'); return; }
+    let r;
+    try { r = COMIDA.importar(SC, d); } catch (err) { toast(err.message || 'Arquivo inválido'); return; }
+    SC = r.estado; saveComida(); renderModals(true); comidaViewOnly();
+    toast(r.itens || r.alimentos || r.metas ? `Importado: ${r.itens} registro(s) e ${r.alimentos} alimento(s)` : 'Nada novo nesse arquivo', 'check');
+  };
+  rd.onerror = () => toast('Não foi possível ler o arquivo');
+  rd.readAsText(file);
+});
+// App aberto em duas abas: quando uma salva a alimentação, a outra passa a usar os dados novos.
+addEventListener('storage', e => {
+  if (!COMIDA || e.key !== COMIDA_KEY) return;
+  SC = loadComida();
+  if (ui.tab === 'comida') render();
 });
 
 /* ---------- eventos ---------- */
