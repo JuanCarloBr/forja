@@ -34,8 +34,9 @@
   function avaliar(pctSemana, objetivo) {
     const p = pctSemana;
     if (!Number.isFinite(p)) return null;
-    if (objetivo === 'ganhar') return p < 0 ? 'contrario' : p < 0.1 ? 'lento' : p <= 0.5 ? 'bom' : 'rapido';
-    if (objetivo === 'perder') return p > 0 ? 'contrario' : p > -0.25 ? 'lento' : p >= -1 ? 'bom' : 'rapido';
+    // até 0,05% por semana no sentido contrário é praticamente parado (aparece como "0,0"): conta como devagar
+    if (objetivo === 'ganhar') return p < -0.05 ? 'contrario' : p < 0.1 ? 'lento' : p <= 0.5 ? 'bom' : 'rapido';
+    if (objetivo === 'perder') return p > 0.05 ? 'contrario' : p > -0.25 ? 'lento' : p >= -1 ? 'bom' : 'rapido';
     if (objetivo === 'manter') return Math.abs(p) <= 0.25 ? 'bom' : 'fora';
     return null;
   }

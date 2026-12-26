@@ -120,9 +120,9 @@ test('ritmo: dias é arredondado', () => {
 
 /* ---------- avaliar ---------- */
 const casos = {
-  ganhar: [[-1, 'contrario'], [-0.001, 'contrario'], [0, 'lento'], [0.099, 'lento'], [0.1, 'bom'],
+  ganhar: [[-1, 'contrario'], [-0.051, 'contrario'], [0, 'lento'], [0.099, 'lento'], [0.1, 'bom'],
     [0.3, 'bom'], [0.5, 'bom'], [0.501, 'rapido'], [2, 'rapido']],
-  perder: [[1, 'contrario'], [0.001, 'contrario'], [0, 'lento'], [-0.249, 'lento'], [-0.25, 'bom'],
+  perder: [[1, 'contrario'], [0.051, 'contrario'], [0, 'lento'], [-0.249, 'lento'], [-0.25, 'bom'],
     [-0.6, 'bom'], [-1, 'bom'], [-1.001, 'rapido'], [-2, 'rapido']],
   manter: [[0, 'bom'], [0.25, 'bom'], [-0.25, 'bom'], [0.251, 'fora'], [-0.251, 'fora'], [2, 'fora'], [-2, 'fora']]
 };

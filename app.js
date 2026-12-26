@@ -776,7 +776,7 @@ function volumeCard(V) {
       const sit = V.situacao(n);
       return `<div class="hbar vol-${sit}"><span>${esc(m)}</span>
       <div class="track"><i style="width:${(n / max * 100).toFixed(0)}%;--c:${window.MUSCLE_COLORS[m] || '#64748b'}"></i></div><b class="num">${n}</b>${V.MUSCULOS_FORA.includes(m) ? '' : `<small>${rotulos[sit]}</small>`}</div>`;
-    }).join('') : '<p class="muted">Nenhuma série nesta semana ainda.</p>'}
+    }).join('') : `<p class="muted">${semana ? 'Nenhuma série nessa semana.' : 'Nenhuma série nesta semana ainda.'}</p>`}
     <p class="muted vol-nota">Faixa recomendada: 10 a 20 séries por semana para cada músculo.</p>
   </section>`;
 }
@@ -828,13 +828,15 @@ const DICAS_PARADO = {
   leve: ['Mantenha a carga e tente 1 rep a mais na primeira série.', 'Descanse 2 a 3 minutos entre as séries pesadas.', 'Se continuar parado por mais 2 treinos, faça uma semana mais leve.'],
   forte: ['Faça uma semana mais leve: uns 10% a menos de carga, com as mesmas reps.', 'Depois volte à carga normal, ou troque por uma variação por 4 a 6 semanas.', 'Dormir bem e bater a proteína do dia ajudam a destravar.']
 };
-function paradoDe(hist) {
+// Barra fixa assistida: a carga é a ajuda da máquina (menos é melhor), então não avisa.
+function paradoDe(hist, exId) {
+  if (/assistid/.test(exId || '')) return null;
   return window.Estagnacao ? window.Estagnacao.estagnacao(hist.map(h => ({ t: h.w.start, sets: h.sets }))) : null;
 }
 const paradoTitulo = p => `Parado há ${p.sessoes} treinos`;
 function paradoCorpo(p) {
   const serie = p.recorde.w ? `${fmtW(p.recorde.w)} ${unit()} × ${p.recorde.r}` : `${p.recorde.r} reps`;
-  return `<p>Seu melhor continua ${serie} desde ${fmtDate(p.desde, { day: 'numeric', month: 'short' }).replace(/\.$/, '')}.</p>
+  return `<p>Sem melhorar desde ${fmtDate(p.desde, { day: 'numeric', month: 'short' }).replace(/\.$/, '')}. Sua melhor série é ${serie}.</p>
     <ul class="parado-dicas">${DICAS_PARADO[window.Estagnacao.nivel(p.sessoes)].map(d => `<li>${d}</li>`).join('')}</ul>`;
 }
 
@@ -845,7 +847,7 @@ function exerciseCard(e, ei, scope) {
   // Meta de hoje pela progressão dupla (progressao.js). Sem a regra carregada, os campos mostram a última vez.
   const prog = progOf(e);
   const allTop = active && PROG ? PROG.progAllTop(prev, prog) : false;
-  const parado = active ? paradoDe(exHistory(e.exId, ctxOf(S.active))) : null;
+  const parado = active ? paradoDe(exHistory(e.exId, ctxOf(S.active)), e.exId) : null;
   let n = 0;
   const rows = e.sets.map((s, si) => {
     if (s.type === 'N' || !s.type) n++;
@@ -1297,7 +1299,7 @@ function pickRows() {
 // As contas ficam em historico.js; sem ele a tela mostra só o gráfico de 1RM, como antes.
 const HIST = window.Historico || null;
 const PERIODOS = [[1, '1 mês'], [3, '3 meses'], [6, '6 meses'], [12, '1 ano'], [0, 'Tudo']];
-function progressoHtml(hist) {
+function progressoHtml(hist, exId) {
   const p = HIST.progresso(hist.map(h => ({ t: h.w.start, sets: h.sets })), null);
   if (!p) return '';
   const semCarga = !p.treinos.some(h => h.melhor.w > 0); // só peso corporal: compara as reps
@@ -1328,7 +1330,7 @@ function progressoHtml(hist) {
   const titulo = { carga: 'Carga da melhor série', reps: 'Reps da melhor série', '1rm': '1RM estimado' }[m];
   const pts = HIST.pontos(q.treinos, m).map(x => ({ x: x.x, y: m === 'reps' ? x.y : round1(toDisp(x.y)) }));
   const fmtY = m === 'reps' ? v => fmtNum(v, 0) + ' reps' : v => fmtNum(v) + ' ' + unit();
-  const parado = paradoDe(hist);
+  const parado = paradoDe(hist, exId);
   return `<h3 class="sec">Progressão</h3>
     ${parado ? `<section class="card parado"><b>${paradoTitulo(parado)}</b>${paradoCorpo(parado)}</section>` : ''}
     <div class="seg prog-periodo">${PERIODOS.map(([k, l]) => `<button class="${k === meses ? 'on' : ''}" data-a="exPeriodo" data-v="${k}">${l}</button>`).join('')}</div>
@@ -1361,7 +1363,7 @@ function exDetailView(id) {
       <div><dt>Melhor série em volume</dt><dd class="num">${rec.bestVol ? fmtVol(rec.bestVol) : '—'}</dd></div>
       <div><dt>Treinos</dt><dd class="num">${rec.sessions}</dd></div>
     </dl>
-    ${HIST ? progressoHtml(hist) : isReps && !rec.maxW ? '' : `<h3 class="sec">1RM estimado por treino</h3>${lineChart(pts, v => fmtNum(v) + ' ' + unit())}`}
+    ${HIST ? progressoHtml(hist, id) : isReps && !rec.maxW ? '' : `<h3 class="sec">1RM estimado por treino</h3>${lineChart(pts, v => fmtNum(v) + ' ' + unit())}`}
     <h3 class="sec">Histórico</h3>
     ${hist.length ? hist.slice(0, 20).map(h => `<div class="card hist"><b>${esc(h.w.name)}</b> <small class="muted">${fmtDate(h.w.start)}</small>
       <ol>${h.sets.map(s => `<li class="${s.type === 'W' ? 'muted' : ''}">${s.type === 'W' ? 'Aquec.: ' : ''}${isReps && !s.w ? '' : fmtW(s.w || 0) + ' ' + unit() + ' × '}${s.r || 0}${isReps && !s.w ? ' reps' : ''}${s.pr && s.pr.length ? ` <span class="prtxt" title="Recorde">${icon('trophy')}</span>` : ''}</li>`).join('')}</ol></div>`).join('')
@@ -1733,7 +1735,7 @@ const A = {
   },
   paradoDicas(el) {
     const e = S.active && S.active.exercises[+el.dataset.e];
-    const p = e && paradoDe(exHistory(e.exId, ctxOf(S.active)));
+    const p = e && paradoDe(exHistory(e.exId, ctxOf(S.active)), e.exId);
     if (!p) return;
     openModal(() => sheetHead(paradoTitulo(p)) + `<div class="pad parado-janela">${paradoCorpo(p)}
       <button class="btn primary block" data-a="closeModal">Entendi</button></div>`);
@@ -2447,7 +2449,7 @@ Object.assign(A, {
   comidaVoltar() { ui.comidaDia = null; render(); },
   protAuto() { if (SC) protPesoSalvar(SC.metas.pFator ? null : COMIDA.FATOR_PADRAO); },
   protFator(el) { if (SC) protPesoSalvar(+el.dataset.v); },
-  comidaConfig() { openModal(comidaConfigView); },
+  comidaConfig() { if (SC) openModal(comidaConfigView); }, // antes de carregar o diário não há o que mostrar
   foodAdd(el) { ui.food = { key: comidaKey(), meal: el.dataset.m, q: '', sel: null, gramas: 100, edit: null }; openModal(foodSheet); },
   foodPick(el) {
     const ref = el.dataset.ref;

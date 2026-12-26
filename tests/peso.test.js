@@ -59,8 +59,8 @@ test('ritmo: só os últimos 28 dias, sem registros do futuro', () => {
 });
 
 const casos = {
-  ganhar: [[-0.01, 'contrario'], [0, 'lento'], [0.099, 'lento'], [0.1, 'bom'], [0.5, 'bom'], [0.501, 'rapido']],
-  perder: [[0.01, 'contrario'], [0, 'lento'], [-0.249, 'lento'], [-0.25, 'bom'], [-1, 'bom'], [-1.001, 'rapido']],
+  ganhar: [[-0.051, 'contrario'], [0, 'lento'], [0.099, 'lento'], [0.1, 'bom'], [0.5, 'bom'], [0.501, 'rapido']],
+  perder: [[0.051, 'contrario'], [0, 'lento'], [-0.249, 'lento'], [-0.25, 'bom'], [-1, 'bom'], [-1.001, 'rapido']],
   manter: [[0, 'bom'], [0.25, 'bom'], [-0.25, 'bom'], [0.251, 'fora'], [-0.251, 'fora']]
 };
 for (const [objetivo, lista] of Object.entries(casos)) {
