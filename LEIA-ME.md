@@ -15,6 +15,10 @@ Os dados ficam salvos só no aparelho. Use **Perfil → Configurações → Expo
 - **Aquecimento automático** (40/60/80% da série de trabalho) e **calculadora de anilhas**.
 - **Rotinas:** criar, editar, duplicar, começar; modelos prontos (Push/Pull/Legs, Superior/Inferior, Corpo inteiro); ao concluir, atualizar a rotina com os novos pesos.
 - **Biblioteca com 161 exercícios** em português, busca, filtro por músculo e exercícios personalizados. 158 têm foto de alguém fazendo o movimento (início e fim, alternando na tela do exercício). Fotos: [free-exercise-db](https://github.com/yuhonas/free-exercise-db), domínio público.
+- **Aviso de estagnação:** quando um exercício fica 3 treinos sem superar o seu melhor, o app avisa na tela do exercício e no treino, com dicas (tentar 1 rep a mais, descansar mais, semana mais leve).
+- **Meta de proteína pelo peso:** em Comida → engrenagem, a meta de proteína pode acompanhar o seu peso (1,6 a 2,2 g por kg).
+- **Tendência do peso:** média de 7 dias, ritmo por semana e se ele está bom para o seu objetivo (ganhar, manter ou perder).
+- **Séries por músculo na semana:** quantas séries cada músculo levou nesta semana ou na passada, comparadas com a faixa de 10 a 20.
 - **Metas e recordes no Perfil:** meta de carga num exercício ou de treinos por semana, com barra de progresso; lista dos recordes de cada exercício.
 - **Fotos do físico todo mês (Perfil → Evolução):** até 3 fotos (frente, lado, costas), peso e medidas; lembrete depois de 30 dias; comparar duas datas lado a lado ou uma sobre a outra. As fotos ficam só no aparelho e têm backup próprio (Exportar/Importar fotos).
 - **Comida:** diário do dia com calorias, proteína, carboidrato e gordura por refeição, metas do dia, "Repetir ontem" e alimentos próprios. Base: Tabela Brasileira de Composição de Alimentos (TACO), 4ª edição revisada e ampliada, NEPA/Unicamp, 2011. Fica separada dos treinos e tem backup próprio.
@@ -53,7 +57,7 @@ GitHub Pages, Netlify ou Cloudflare Pages. Depois, no celular:
 | `app.js` | Toda a lógica (telas, treino, gráficos, dados) |
 | `data.js` | Exercícios e modelos de rotina (fácil de editar) |
 | `styles.css` | Visual (tema escuro) |
-| `progressao.js`, `inicio.js`, `resumo.js`, `proxima.js`, `metas.js`, `historico.js`, `evolucao.js`, `comida.js` | Regras de cada função (sugestão de carga, próximo treino, resumo, próxima série, metas, progressão do exercício, fotos, comida), separadas para teste |
+| `progressao.js`, `inicio.js`, `resumo.js`, `proxima.js`, `metas.js`, `historico.js`, `estagnacao.js`, `peso.js`, `volume.js`, `evolucao.js`, `comida.js` | Regras de cada função (sugestão de carga, próximo treino, resumo, próxima série, metas, progressão do exercício, estagnação, tendência do peso, séries por músculo, fotos, comida), separadas para teste |
 | `nuvem.js` | Cópia na nuvem: conversa direto com a API do GitHub (sem servidor no meio) |
 | `evolucao-dados.js` | Guarda as fotos no aparelho (IndexedDB) e monta o backup delas |
 | `comida-dados.js` | Guarda a alimentação no aparelho (IndexedDB), longe do espaço dos treinos |
