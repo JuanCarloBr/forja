@@ -515,3 +515,53 @@ body.in-workout:has(#restbar:not([hidden])) #toast-root { bottom: calc(186px + v
 .resumo dd.up, .resumo-up li { color: var(--up); }
 .resumo .btn.block { margin: 0; min-height: 48px; }
 .resumo p { margin: 0; }
+/* Evolução: fotos do físico, peso e medidas todo mês (Perfil) */
+.evo .btn.block { margin-bottom: 0; }
+.evo-aviso { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font-weight: 650; color: var(--fg); }
+.evo-aviso .ic { color: var(--muted); }
+.evo > .small { margin-bottom: 12px; }
+/* linha do tempo: uma miniatura por data, a mais nova primeiro */
+.evo-linha { display: flex; gap: 10px; overflow-x: auto; margin: 14px -16px 0; padding: 0 16px 2px; scroll-snap-type: x proximity; scrollbar-width: none; }
+.evo-linha::-webkit-scrollbar { display: none; }
+.evo-tile { flex: none; width: 88px; display: flex; flex-direction: column; gap: 4px; text-align: left; scroll-snap-align: start; border-radius: var(--r-sm); }
+.evo-mini { position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 3 / 4; border-radius: var(--r-sm); overflow: hidden; background: var(--surface-2); border: 1px solid var(--line); color: var(--muted); }
+.evo-mini img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.evo-mini i { position: absolute; right: 4px; bottom: 4px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 6px; background: rgba(0, 0, 0, .65); color: var(--fg); font-style: normal; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; }
+.evo-tile b { font-size: 14px; line-height: 1.2; }
+.evo-tile small { font-size: 13px; line-height: 1.2; }
+.evo .btn.evo-comparar { margin-top: 14px; }
+.evo-acoes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.evo-acoes > :only-child { grid-column: 1 / -1; }
+.evo-acoes .btn { position: relative; padding: 10px 8px; }
+.evo .evo-nota { margin: 12px 0 0; }
+.evo > p:last-child, .evo > p.small:last-child { margin-bottom: 0; }
+/* campo de arquivo escondido à vista, mas ainda alcançável pelo teclado */
+.evo-arquivo { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
+.evo-acoes label:focus-within, .evo-foto:focus-within { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+/* janela "Nova foto do mês" */
+.btn.small.evo-salvar { min-height: 44px; }
+.evo-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.evo-slot { position: relative; }
+.evo-foto { position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 3 / 4; border-radius: var(--r-sm); border: 1.5px dashed var(--line); background: var(--surface-2); color: var(--muted); overflow: hidden; cursor: pointer; text-align: center; }
+.evo-foto.on { border-style: solid; border-color: var(--line-soft); }
+.evo-foto img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.evo-foto .ic { width: 26px; height: 26px; }
+.evo-pose { position: absolute; left: 0; right: 0; bottom: 0; padding: 6px 4px; font-size: 14px; font-weight: 650; color: var(--fg); }
+.evo-foto.on .evo-pose { background: rgba(0, 0, 0, .65); }
+.evo-tirar { position: absolute; top: 2px; right: 2px; border-radius: 50%; background: rgba(0, 0, 0, .65); color: var(--fg); }
+/* comparar: lado a lado e uma sobre a outra, com a régua */
+.evo-par { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
+.evo-par figure, .evo-grande { margin: 0; }
+.evo-par img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: contain; background: var(--bg); border: 1px solid var(--line-soft); border-radius: var(--r-sm); }
+.evo-par figcaption, .evo-grande figcaption { font-size: 14px; margin-top: 6px; }
+.evo-sobre { --x: 50%; position: relative; width: 100%; max-width: 420px; margin: 0 auto; aspect-ratio: 3 / 4; overflow: hidden; background: var(--bg); border: 1px solid var(--line-soft); border-radius: var(--r-sm); }
+.evo-sobre img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.evo-sobre .evo-agora { -webkit-clip-path: inset(0 0 0 var(--x)); clip-path: inset(0 0 0 var(--x)); }
+.evo-regua { position: absolute; top: 0; bottom: 0; left: var(--x); width: 2px; margin-left: -1px; background: var(--fg); pointer-events: none; }
+.evo-tag { position: absolute; top: 8px; padding: 2px 8px; border-radius: 6px; background: rgba(0, 0, 0, .65); font-size: 13px; font-weight: 650; }
+.evo-tag.antes { left: 8px; }
+.evo-tag.agora { right: 8px; }
+.evo-range { display: block; width: 100%; max-width: 420px; height: 44px; margin: 6px auto 0; accent-color: var(--accent); }
+/* um registro aberto */
+.evo-grande { margin-bottom: 14px; }
+.evo-grande img { display: block; width: 100%; height: auto; max-height: 75vh; object-fit: contain; background: var(--bg); border-radius: var(--r-sm); }
