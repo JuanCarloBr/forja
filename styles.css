@@ -652,3 +652,9 @@ body.in-workout:has(#restbar:not([hidden])) #toast-root { bottom: calc(186px + v
 .prot-fatores .chip { padding: 0 2px; white-space: nowrap; }
 .prot-txt { margin: 8px 0; line-height: 1.45; }
 .trow .cell:disabled { color: var(--muted); background: transparent; border-color: var(--line); }
+/* tendência do peso: média de 7 dias, ritmo, objetivo e avaliação */
+.peso-media, .peso-ritmo { margin: 8px 0 0; font-size: 15px; }
+.peso-media b { font-size: 18px; }
+.peso-ritmo { color: var(--muted); }
+.peso-aval { margin: 10px 0 0; font-size: 15px; line-height: 1.45; }
+.peso-aval.up { color: var(--up); }
