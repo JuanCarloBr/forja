@@ -781,7 +781,7 @@ function paradoDe(hist) {
 const paradoTitulo = p => `Parado há ${p.sessoes} treinos`;
 function paradoCorpo(p) {
   const serie = p.recorde.w ? `${fmtW(p.recorde.w)} ${unit()} × ${p.recorde.r}` : `${p.recorde.r} reps`;
-  return `<p>Seu melhor continua ${serie} desde ${fmtDate(p.desde, { day: 'numeric', month: 'short' })}.</p>
+  return `<p>Seu melhor continua ${serie} desde ${fmtDate(p.desde, { day: 'numeric', month: 'short' }).replace(/\.$/, '')}.</p>
     <ul class="parado-dicas">${DICAS_PARADO[window.Estagnacao.nivel(p.sessoes)].map(d => `<li>${d}</li>`).join('')}</ul>`;
 }
 
