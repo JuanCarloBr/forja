@@ -54,6 +54,7 @@ GitHub Pages, Netlify ou Cloudflare Pages. Depois, no celular:
 | `styles.css` | Visual (tema escuro) |
 | `progressao.js`, `inicio.js`, `resumo.js`, `proxima.js`, `metas.js`, `evolucao.js`, `comida.js` | Regras de cada função (sugestão de carga, próximo treino, resumo, próxima série, metas, fotos, comida), separadas para teste |
 | `evolucao-dados.js` | Guarda as fotos no aparelho (IndexedDB) e monta o backup delas |
+| `comida-dados.js` | Guarda a alimentação no aparelho (IndexedDB), longe do espaço dos treinos |
 | `alimentos-taco.js` | Tabela TACO (kcal e macros por 100 g) |
 | `tests/` | Testes dessas regras: `node --test "tests/*.test.js"` |
 | `sw.js`, `manifest.webmanifest`, `icon*` | Instalação e funcionamento offline |

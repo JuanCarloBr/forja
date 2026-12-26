@@ -7,7 +7,7 @@
   'use strict';
 
   const BANCO = 'fit-evolucao', STORE = 'checkins';
-  const LADO_MAX = 1280, QUALIDADE = 0.8;
+  const LADO_MAX = 1280, QUALIDADE = 0.8, LADO_MINI = 240, QUALIDADE_MINI = 0.7;
   let conexao = null; // Promise do banco aberto; volta a null quando falha, para dar para tentar de novo
 
   function abrir() {
@@ -78,25 +78,28 @@
       img.src = url;
     });
   }
-  function paraJpeg(canvas) {
+  function paraJpeg(canvas, qualidade = QUALIDADE) {
     return new Promise((ok, falha) => {
-      if (canvas.toBlob) canvas.toBlob(b => (b ? ok(b) : falha(new Error('Não foi possível gerar a foto'))), 'image/jpeg', QUALIDADE);
-      else { try { ok(textoParaFoto(canvas.toDataURL('image/jpeg', QUALIDADE))); } catch (e) { falha(e); } }
+      if (canvas.toBlob) canvas.toBlob(b => (b ? ok(b) : falha(new Error('Não foi possível gerar a foto'))), 'image/jpeg', qualidade);
+      else { try { ok(textoParaFoto(canvas.toDataURL('image/jpeg', qualidade))); } catch (e) { falha(e); } }
     });
   }
   // Foto menor para guardar: lado maior até 1280 px, JPEG qualidade 0,8. Tudo feito no aparelho.
-  async function comprimir(arquivo) {
+  const comprimir = arquivo => reduzir(arquivo, LADO_MAX, QUALIDADE);
+  // Miniatura da linha do tempo (lado maior até 240 px): a tela não precisa abrir a foto inteira.
+  const miniatura = foto => reduzir(foto, LADO_MINI, QUALIDADE_MINI);
+  async function reduzir(arquivo, lado, qualidade) {
     const { img, url } = await abrirImagem(arquivo);
     const canvas = document.createElement('canvas');
     try {
-      const { w, h } = window.Evolucao.tamanhoReduzido(img.naturalWidth, img.naturalHeight, LADO_MAX);
+      const { w, h } = window.Evolucao.tamanhoReduzido(img.naturalWidth, img.naturalHeight, lado);
       if (!w || !h) throw new Error('Foto vazia');
       canvas.width = w; canvas.height = h;
       const ctx = canvas.getContext('2d');
       ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, h); // foto com fundo transparente: fica preto, não cinza
       ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(img, 0, 0, w, h);
-      return await paraJpeg(canvas);
+      return await paraJpeg(canvas, qualidade);
     } finally {
       URL.revokeObjectURL(url);
       canvas.width = 0; canvas.height = 0; // libera a memória da imagem (o iPhone tem limite)
@@ -159,5 +162,5 @@
     });
   }
 
-  window.EvolucaoDados = { listar, salvar, apagar, adicionarVarios, comprimir, arquivoDeBackup, paraGuardar, lerTexto };
+  window.EvolucaoDados = { listar, salvar, apagar, adicionarVarios, comprimir, miniatura, arquivoDeBackup, paraGuardar, lerTexto };
 })();

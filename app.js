@@ -1328,7 +1328,7 @@ function settingsView() {
     ${hasPrev() ? '<button class="btn block" data-a="restorePrev">Desfazer última importação ou limpeza</button>' : ''}
     <p class="muted small">${S.lastBackup ? 'Último backup: ' + fmtDate(S.lastBackup, { day: 'numeric', month: 'long', year: 'numeric' }) : 'Nenhum backup feito ainda.'}</p>
     <button class="btn danger-ghost block" data-a="wipe">Apagar todos os dados</button>
-    <p class="muted small">Seus dados ficam só neste aparelho. <b class="fg">Remover ou reinstalar o app apaga tudo</b>, então faça backup toda semana.</p>
+    <p class="muted small">Seus dados ficam só neste aparelho. <b class="fg">Remover ou reinstalar o app apaga tudo</b>, então faça backup toda semana. Fotos e alimentação têm backup próprio: em Perfil → Evolução e em Comida → engrenagem.</p>
   </div>`;
 }
 
@@ -1392,7 +1392,7 @@ function animateIn() {
 
 /* ---------- ações (cliques) ---------- */
 const A = {
-  tab(el) { ui.tab = el.dataset.id; render(); scrollTo(0, 0); animateIn(); },
+  tab(el) { ui.tab = el.dataset.id; if (ui.tab === 'comida') ui.comidaDia = null; render(); scrollTo(0, 0); animateIn(); },
   openWorkout() { ui.workoutOpen = true; render(); scrollTo(0, 0); },
   minimize() { ui.workoutOpen = false; render(); },
   startEmpty() { startWorkout(defaultWorkoutName(), []); },
@@ -1723,7 +1723,7 @@ const A = {
     if (ui.modals.length) rerenderTopModal(); else render();
   },
   wipe() {
-    confirmBox('Apagar todos os dados?', 'Treinos, rotinas, medidas e exercícios personalizados serão apagados deste aparelho.', 'Apagar tudo', () => {
+    confirmBox('Apagar todos os dados?', 'Treinos, rotinas, metas, peso corporal e exercícios personalizados serão apagados deste aparelho. As fotos da Evolução e a alimentação continuam: cada uma tem backup próprio.', 'Apagar tudo', () => {
       snapshotPrev();
       S = defaultState(); invalidateEx(); stopRest(); ui.workoutOpen = false; save(); closeAllModals(); render();
       toast('Dados apagados. Dá para desfazer em Configurações.');
@@ -1786,7 +1786,7 @@ function evoCarregar() {
 function evoRedesenhar() { const el = $('#evo'); if (el) el.outerHTML = evolucaoSection(); }
 // Endereço local (blob:) de uma foto guardada: criado uma vez e reaproveitado a cada redesenho.
 function evoUrl(c, pose) {
-  const k = c.id + ':' + pose, b = c.fotos && c.fotos[pose];
+  const k = c.id + ':' + pose, b = pose === 'mini' ? c.mini : c.fotos && c.fotos[pose];
   if (!ui.evo.urls.has(k)) {
     if (!(b instanceof Blob)) return '';
     ui.evo.urls.set(k, URL.createObjectURL(b));
@@ -1794,7 +1794,7 @@ function evoUrl(c, pose) {
   return ui.evo.urls.get(k);
 }
 function evoSoltar(id) {
-  for (const p of EVO.POSES) {
+  for (const p of EVO.POSES.concat('mini')) {
     const k = id + ':' + p, u = ui.evo.urls.get(k);
     if (u) { URL.revokeObjectURL(u); ui.evo.urls.delete(k); }
   }
@@ -1815,7 +1815,7 @@ function evolucaoSection() {
     const capa = EVO.POSES.find(p => c.fotos && c.fotos[p] instanceof Blob);
     const n = EVO.POSES.filter(p => c.fotos && c.fotos[p]).length;
     return `<button class="evo-tile" data-a="evoVer" data-id="${esc(c.id)}" aria-label="Registro de ${evoData(c.t)}">
-      <span class="evo-mini">${capa ? `<img src="${evoUrl(c, capa)}" alt="" loading="lazy" decoding="async" draggable="false">` : icon('camera')}${n > 1 ? `<i class="num">${n}</i>` : ''}</span>
+      <span class="evo-mini">${capa ? `<img src="${c.mini instanceof Blob ? evoUrl(c, 'mini') : evoUrl(c, capa)}" alt="" loading="lazy" decoding="async" draggable="false">` : icon('camera')}${n > 1 ? `<i class="num">${n}</i>` : ''}</span>
       <b class="num">${EVO.rotuloCurto(c.t)}</b>${c.kg ? `<small class="muted num">${fmtW(c.kg)} ${unit()}</small>` : ''}</button>`;
   }).join('');
   return box(`${head}${ultima ? `<span class="muted">Última foto: <b class="fg">${evoData(ultima.t)}</b></span>` : ''}</div>
@@ -1949,7 +1949,13 @@ async function evoImportar(file) {
   const { novos, repetidos } = EVO.mesclar(ui.evo.lista, doArquivo);
   if (!novos.length) { toast(repetidos ? 'Essas fotos já estão no aparelho' : 'O arquivo não tem registros'); return; }
   let entrou;
-  try { entrou = await EVD.adicionarVarios(novos.map(EVD.paraGuardar)); }
+  const prontos = novos.map(EVD.paraGuardar);
+  for (const c of prontos) { // miniatura da linha do tempo (o arquivo de backup não leva)
+    delete c.mini;
+    const p = EVO.POSES.find(q => c.fotos && c.fotos[q] instanceof Blob);
+    if (p) { try { c.mini = await EVD.miniatura(c.fotos[p]); } catch (e) { /* segue sem */ } }
+  }
+  try { entrou = await EVD.adicionarVarios(prontos); }
   catch (err) { toast(err && err.name === 'QuotaExceededError' ? 'Sem espaço no aparelho para as fotos' : 'Não foi possível importar as fotos'); return; }
   ui.evo.lista = ui.evo.lista.concat(entrou); evoOrdenar();
   render();
@@ -1983,6 +1989,8 @@ Object.assign(A, {
     if (kg !== null) c.kg = fromDisp(kg);
     if (medidas) c.medidas = medidas;
     f.salvando = true; rerenderTopModal();
+    const capa = EVO.POSES.find(p => fotos[p]);
+    if (capa) { try { c.mini = await EVD.miniatura(fotos[capa]); } catch (e) { /* sem miniatura: a linha do tempo usa a foto */ } }
     try { await EVD.salvar(c); } catch (err) {
       f.salvando = false;
       if (evoNoTopo(evoFormView)) rerenderTopModal();
@@ -1992,13 +2000,14 @@ Object.assign(A, {
     for (const p in f.fotos) ui.evo.urls.set(c.id + ':' + p, f.fotos[p].url); // a prévia vira a miniatura
     if (ui.evoForm === f) ui.evoForm = null;
     ui.evo.lista.push(c); evoOrdenar();
-    if (c.kg) { // peso corporal: um por dia, no mesmo formato de "Registrar"
-      const dia = startOfDay(t);
-      S.body = S.body.filter(b => b.t !== dia); S.body.push({ t: dia, kg: c.kg });
-      save();
+    let pesoMantido = null;
+    if (c.kg) { // peso corporal: um por dia, no mesmo formato de "Registrar"; um peso já anotado nesse dia não é trocado
+      const dia = startOfDay(t), ja = S.body.find(b => b.t === dia);
+      if (!ja) { S.body.push({ t: dia, kg: c.kg }); save(); }
+      else if (ja.kg !== c.kg) pesoMantido = ja.kg;
     }
     if (evoNoTopo(evoFormView)) closeModal();
-    render(); toast('Registro do mês salvo', 'check');
+    render(); toast(pesoMantido === null ? 'Registro do mês salvo' : `Registro salvo. O peso corporal desse dia continua ${fmtW(pesoMantido)} ${unit()}`, 'check');
   },
   evoVer(el) { ui.evoVer = el.dataset.id; openModal(evoVerView); },
   evoApagar(el) {
@@ -2071,11 +2080,42 @@ function loadComida() {
     return COMIDA.estadoVazio();
   }
 }
-let SC = loadComida();
-let comidaWarned = false;
+// O diário fica no IndexedDB (comida-dados.js), para não disputar com os treinos o espaço do localStorage.
+// Sem IndexedDB (modo anônimo, navegador antigo) ele segue no localStorage, como antes.
+let SC = null, comidaModo = null; // comidaModo: 'idb' ou 'local'; SC fica null até carregar
+const comidaCanal = 'BroadcastChannel' in window ? new BroadcastChannel('fit-comida') : null;
+async function comidaCarregar() {
+  if (!COMIDA) return;
+  try {
+    if (!window.ComidaDados) throw new Error('comida-dados.js ausente');
+    let estado = COMIDA.normalizar((await ComidaDados.ler()) || COMIDA.estadoVazio());
+    let raw = null;
+    try { raw = localStorage.getItem(COMIDA_KEY); } catch (e) { /* sem localStorage */ }
+    if (raw) {
+      // diário que estava no localStorage (versão anterior ou um dia sem IndexedDB): junta, sem apagar nada
+      let r = null;
+      try { r = COMIDA.importar(estado, JSON.parse(raw)); } catch (e) { /* ilegível: fica onde está */ }
+      if (r) {
+        estado = r.estado;
+        await ComidaDados.gravar(estado);
+        if (await ComidaDados.ler()) localStorage.removeItem(COMIDA_KEY); // só sai do localStorage depois de conferido
+      }
+    }
+    SC = estado; comidaModo = 'idb';
+  } catch (e) {
+    SC = loadComida(); comidaModo = 'local';
+  }
+  if (ui.tab === 'comida' && !(S.active && ui.workoutOpen)) render();
+}
+// O aviso de falha vem depois do "Adicionado" da própria ação, para não ficar escondido por ele.
+function comidaFalhou() { setTimeout(() => toast('Não foi possível salvar a alimentação. Verifique o espaço do aparelho.'), 80); }
 function saveComida() {
-  try { localStorage.setItem(COMIDA_KEY, JSON.stringify(SC)); comidaWarned = false; }
-  catch (e) { if (!comidaWarned) { comidaWarned = true; toast('Não foi possível salvar a alimentação. Verifique o espaço do aparelho.'); } }
+  if (!SC) return;
+  if (comidaModo === 'idb') {
+    ComidaDados.gravar(SC).then(() => { if (comidaCanal) comidaCanal.postMessage('salvo'); }, comidaFalhou);
+    return;
+  }
+  try { localStorage.setItem(COMIDA_KEY, JSON.stringify(SC)); } catch (e) { comidaFalhou(); }
 }
 
 // Base da busca: meus alimentos e a TACO (nome sem acento calculado uma vez só).
@@ -2116,6 +2156,8 @@ function foodRowHtml(a, gramas, attrs, tag = '', verbo = '') {
 function viewComida() {
   const head = `<header class="head"><h1>Comida</h1>${COMIDA ? `<button class="icon-btn" data-a="comidaConfig" aria-label="Metas e dados da comida">${icon('gear')}</button>` : ''}</header>`;
   if (!COMIDA) return head + '<p class="muted card">Não foi possível abrir a alimentação. Feche o app e abra de novo com internet.</p>';
+  if (!SC) return head + '<p class="muted card">Carregando…</p>';
+  ui.comidaVisto = comidaHoje(); // para perceber a virada do dia quando o app volta à tela
   const hoje = comidaHoje(), key = comidaKey(), dia = SC.dias[key] || {};
   return head + `<div class="daynav">
       <button class="icon-btn" data-a="comidaDia" data-d="-1" aria-label="Dia anterior">${icon('left')}</button>
@@ -2279,7 +2321,7 @@ Object.assign(A, {
   },
   foodEdit(el) {
     const key = comidaKey(), it = ((SC.dias[key] || {})[el.dataset.m] || []).find(x => x.id === el.dataset.id);
-    if (!it) return;
+    if (!it) { render(); return; } // tela de outro dia (virou a meia-noite): mostra o dia certo
     ui.food = { key, meal: el.dataset.m, q: '', sel: it, gramas: it.gramas, edit: it.id };
     openModal(foodSheet);
   },
@@ -2404,14 +2446,14 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('input', e => {
   const el = e.target, f = el.dataset.f;
-  if (!COMIDA || !f) return;
+  if (!COMIDA || !SC || !f) return;
   if (f === 'foodq' && ui.food) { ui.food.q = el.value; const l = $('#foodlist'); if (l) l.innerHTML = foodPickRows(); }
   else if (f === 'foodg' && ui.food) {
     const v = num(el.value);
     ui.food.gramas = v === null ? 0 : Math.round(v * 10) / 10;
     const d = $('#foodvals'); if (d) d.innerHTML = foodVals();
   } else if (f === 'cmeta') {
-    const v = num(el.value);
+    const v = num(el.value.replace(/\.(?=\d{3}(?!\d))/g, '')); // "2.000" é dois mil, não 2
     SC.metas[el.dataset.k] = v && v > 0 ? Math.round(v) : null;
     saveComida(); comidaViewOnly();
   } else if (f === 'nf' && ui.newFood) { const k = el.dataset.k; ui.newFood[k] = k === 'nome' ? el.value : num(el.value); }
@@ -2425,7 +2467,7 @@ document.addEventListener('keydown', e => {
 // Importar só adiciona (regra em comida.js); recusa o backup dos treinos com um aviso.
 document.addEventListener('change', e => {
   const el = e.target;
-  if (!COMIDA || el.dataset.f !== 'comidaImport' || !el.files[0]) return;
+  if (!COMIDA || !SC || el.dataset.f !== 'comidaImport' || !el.files[0]) return;
   const file = el.files[0];
   el.value = ''; // permite escolher o mesmo arquivo de novo
   const rd = new FileReader();
@@ -2442,9 +2484,19 @@ document.addEventListener('change', e => {
 });
 // App aberto em duas abas: quando uma salva a alimentação, a outra passa a usar os dados novos.
 addEventListener('storage', e => {
-  if (!COMIDA || e.key !== COMIDA_KEY) return;
+  if (!COMIDA || e.key !== COMIDA_KEY || comidaModo !== 'local') return;
   SC = loadComida();
   if (ui.tab === 'comida') render();
+});
+// No IndexedDB a outra aba avisa pelo canal.
+if (comidaCanal) comidaCanal.onmessage = () => {
+  if (comidaModo !== 'idb') return;
+  ComidaDados.ler().then(d => { if (d) { SC = COMIDA.normalizar(d); comidaViewOnly(); } }).catch(() => { /* segue com o que tem */ });
+};
+// Voltou ao app depois da meia-noite: o diário passa para o dia novo.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !COMIDA || !SC || ui.tab !== 'comida' || ui.comidaVisto === comidaHoje()) return;
+  if (!(S.active && ui.workoutOpen) && !ui.modals.length) render();
 });
 
 /* ---------- eventos ---------- */
@@ -2725,6 +2777,7 @@ try {
 
 /* ---------- início ---------- */
 if (S.active) ui.workoutOpen = true;
+comidaCarregar();
 // Cópia automática dos dados antes da primeira abertura desta versão: proteção extra, não substitui o backup.
 try {
   const copia = STORE_KEY + '.copia-v21';
