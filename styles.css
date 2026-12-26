@@ -456,3 +456,10 @@ body.dragging-ex .excard:not(.dragging) { transition: transform .15s; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .exdemo img + img { opacity: 0; }
 }
+
+/* faixa de repetições: pílula no exercício e janela de edição */
+.restlink.proglink { background: var(--surface-2); color: var(--fg); }
+.stepper { display: flex; align-items: center; gap: 6px; }
+.stepper b { min-width: 40px; text-align: center; font-size: 24px; }
+.stepper .icon-btn { background: var(--surface-2); color: var(--fg); font-size: 24px; font-weight: 600; }
+.chips.wrap { flex-wrap: wrap; overflow: visible; padding: 10px 0 0; }

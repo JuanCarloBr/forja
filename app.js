@@ -253,6 +253,26 @@ function progOf(e) {
   const ex = EX(e.exId);
   return PROG ? PROG.progDefault(ex.equipment, ex.kind) : { min: 8, max: 12, inc: 0 };
 }
+// "4 a 6 reps, +5 kg" (ou só "5 a 15 reps" quando a carga não sobe)
+function progLabel(p) {
+  const reps = `${p.min} a ${p.max} reps`;
+  return p.inc ? `${reps}, +${fmtW(p.inc)} ${unit()}` : reps;
+}
+// Janela para editar a faixa de um exercício (ui.progEdit é a cópia em edição).
+function progView() {
+  const d = ui.progEdit, e = scopeObj(d.scope).exercises[d.ei];
+  const step = (k, label, v) => `<div class="trow"><span class="grow">${label}</span><div class="stepper">
+    <button class="icon-btn" data-a="progStep" data-k="${k}" data-d="-1" aria-label="${label}: menos">−</button><b class="num">${v}</b>
+    <button class="icon-btn" data-a="progStep" data-k="${k}" data-d="1" aria-label="${label}: mais">+</button></div></div>`;
+  return sheetHead('Faixa de repetições') + `<div class="pad stack">
+    <p class="muted">${esc(EX(e.exId).name)}</p>
+    <div>${step('min', 'Mínimo de reps', d.min)}${step('max', 'Máximo de reps', d.max)}</div>
+    <div><p class="muted small">Quando todas as séries chegarem no máximo, subir:</p>
+      <div class="chips wrap">${[1, 2, 2.5, 5, 10, 0].map(v => `<button class="chip ${d.inc === v ? 'on' : ''}" data-a="progInc" data-v="${v}">${v ? '+' + fmtW(v) + ' ' + unit() : 'Só reps'}</button>`).join('')}</div></div>
+    <button class="btn primary block" data-a="progSave">Salvar</button>
+    <button class="btn ghost block" data-a="progReset">Usar padrão do equipamento</button></div>`;
+}
+function progAfter(scope) { if (scope === 'active') { save(); render(); } else rerenderTopModal(); }
 // Série equivalente da última vez nesta rotina. Série a mais que da última vez compara com a última de trabalho.
 function prevForSet(e, si, prev) {
   prev = prev || lastSetsFor(e.exId, ctxOf(S.active));
@@ -688,6 +708,7 @@ function exerciseCard(e, ei, scope) {
     <textarea class="note" rows="1" placeholder="Adicionar observação" data-f="note" data-scope="${scope}" data-e="${ei}">${esc(e.notes || '')}</textarea>
     <div class="exactions">
       <button class="restlink" data-a="restMenu" data-scope="${scope}" data-e="${ei}">${icon('timer')} Descanso ${fmtRest(e.rest ?? S.settings.rest)}</button>
+      <button class="restlink proglink" data-a="progMenu" data-scope="${scope}" data-e="${ei}" aria-label="Faixa de repetições: ${progLabel(progOf(e))}">${progLabel(progOf(e))}</button>
       <button class="restlink addlink" data-a="addSet" data-scope="${scope}" data-e="${ei}">${icon('plus')} Série</button>
     </div>
     <div class="sethead ${active ? '' : 'plain'}" aria-hidden="true"><span>Série</span>${active ? '<span>Última vez</span>' : ''}<span>${ex.kind === 'reps' ? '+' + unit() : unit()}</span><span>Reps</span>${active ? '<span></span>' : ''}</div>
@@ -736,7 +757,7 @@ function finishWorkout(updateRoutine) {
   if (updateRoutine && w.routineId) {
     const r = S.routines.find(x => x.id === w.routineId);
     if (r) updated = r.name;
-    if (r) r.exercises = w.exercises.map(e => ({ exId: e.exId, rest: e.rest, notes: e.notes || '',
+    if (r) r.exercises = w.exercises.map(e => ({ exId: e.exId, rest: e.rest, notes: e.notes || '', prog: e.prog,
       sets: e.sets.map(s => ({ type: s.type, w: s.w, r: s.r })) }));
   }
   S.workouts.push(done);
@@ -774,6 +795,7 @@ function routineChanges(w, r) {
     const k = seen[e.exId] = (seen[e.exId] || 0) + 1;
     const re = r.exercises.filter(x => x.exId === e.exId)[k - 1];
     if (re && re.sets.length !== e.sets.length) out.push({ kind: 'mod', text: `${EX(e.exId).name}: ${re.sets.length} → ${e.sets.length} séries` });
+    if (re && JSON.stringify(re.prog || null) !== JSON.stringify(e.prog || null)) out.push({ kind: 'mod', text: `${EX(e.exId).name}: faixa ${progLabel(progOf(e))}` });
   }
   const same = w.exercises.filter(e => cr[e.exId]).map(e => e.exId).join();
   const orig = r.exercises.filter(e => cw[e.exId]).map(e => e.exId).join();
@@ -1141,7 +1163,7 @@ const A = {
   startRoutine(el) {
     const r = S.routines.find(x => x.id === el.dataset.id);
     if (!r) return;
-    startWorkout(r.name, r.exercises.map(e => ({ exId: e.exId, notes: e.notes || '', rest: e.rest,
+    startWorkout(r.name, r.exercises.map(e => ({ exId: e.exId, notes: e.notes || '', rest: e.rest, prog: e.prog,
       sets: e.sets.map(s => newSet(s.type || 'N', s.w, s.r)) })), r.id);
   },
   seedDemo() { seedDemo(); },
@@ -1222,8 +1244,8 @@ const A = {
     if (!w) return;
     menu(w.name, [
       { label: 'Editar treino', fn: () => { closeAllModals(); openWorkoutEditor(w); } },
-      { label: 'Repetir este treino', fn: () => { closeAllModals(); startWorkout(w.name, w.exercises.map(e => ({ exId: e.exId, notes: e.notes, rest: e.rest, sets: e.sets.map(s => newSet(s.type, s.w, s.r)) })), w.routineId); } },
-      { label: 'Salvar como rotina', fn: () => { S.routines.push({ id: uid(), name: w.name, exercises: w.exercises.map(e => ({ exId: e.exId, rest: e.rest, notes: e.notes || '', sets: e.sets.map(s => ({ type: s.type, w: s.w, r: s.r })) })) }); save(); closeAllModals(); render(); toast('Rotina criada'); } },
+      { label: 'Repetir este treino', fn: () => { closeAllModals(); startWorkout(w.name, w.exercises.map(e => ({ exId: e.exId, notes: e.notes, rest: e.rest, prog: e.prog, sets: e.sets.map(s => newSet(s.type, s.w, s.r)) })), w.routineId); } },
+      { label: 'Salvar como rotina', fn: () => { S.routines.push({ id: uid(), name: w.name, exercises: w.exercises.map(e => ({ exId: e.exId, rest: e.rest, notes: e.notes || '', prog: e.prog, sets: e.sets.map(s => ({ type: s.type, w: s.w, r: s.r })) })) }); save(); closeAllModals(); render(); toast('Rotina criada'); } },
       { label: 'Apagar treino', danger: true, fn: () => { closeModal(); confirmBox('Apagar treino?', 'Isso não pode ser desfeito.', 'Apagar', () => { S.workouts = S.workouts.filter(x => x !== w); recomputeAllPRs(); save(); closeAllModals(); render(); }); } }
     ]);
   },
@@ -1314,7 +1336,7 @@ const A = {
     const items = [
       { label: 'Adicionar séries de aquecimento', fn: () => { closeModal(); addWarmups(e, scopeCtx(scope)); after(); } },
       { label: 'Calculadora de anilhas', fn: () => { closeModal(); const ws = e.sets.find(s => working(s) && s.w) || lastSetsFor(e.exId, scopeCtx(scope)).find(s => working(s) && s.w); ui.plateKg = ws ? ws.w : 0; openModal(() => plateView(ui.plateKg)); } },
-      { label: 'Trocar exercício', fn: () => { closeModal(); openPicker(ids => { if (ids[0]) { e.exId = ids[0]; e.sets.forEach(s => { s.pr = []; }); after(); } }); } }
+      { label: 'Trocar exercício', fn: () => { closeModal(); openPicker(ids => { if (ids[0]) { e.exId = ids[0]; delete e.prog; e.sets.forEach(s => { s.pr = []; }); after(); } }); } }
     ];
     if (ei > 0) items.push({ label: 'Mover para cima', fn: () => { closeModal(); o.exercises.splice(ei - 1, 0, o.exercises.splice(ei, 1)[0]); after(); } });
     if (ei < o.exercises.length - 1) items.push({ label: 'Mover para baixo', fn: () => { closeModal(); o.exercises.splice(ei + 1, 0, o.exercises.splice(ei, 1)[0]); after(); } });
@@ -1331,6 +1353,28 @@ const A = {
     const opts = [0, 30, 45, 60, 90, 120, 150, 180, 240, 300];
     menu('Timer de descanso', opts.map(sec => ({ label: fmtRest(sec) + (sec === S.settings.rest ? ' (padrão)' : ''), fn: () => {
       closeModal(); e.rest = sec; if (scope === 'active') { save(); render(); } else rerenderTopModal(); } })));
+  },
+  progMenu(el) {
+    const scope = el.dataset.scope, ei = +el.dataset.e, e = scopeObj(scope).exercises[ei];
+    ui.progEdit = { scope, ei, ...progOf(e) };
+    openModal(progView);
+  },
+  progStep(el) {
+    const d = ui.progEdit, k = el.dataset.k;
+    d[k] = Math.max(1, Math.min(30, d[k] + (+el.dataset.d)));
+    if (d.min > d.max) { if (k === 'min') d.max = d.min; else d.min = d.max; }
+    rerenderTopModal();
+  },
+  progInc(el) { ui.progEdit.inc = +el.dataset.v; rerenderTopModal(); },
+  progSave() {
+    const d = ui.progEdit, e = scopeObj(d.scope).exercises[d.ei];
+    e.prog = { min: d.min, max: d.max, inc: d.inc };
+    closeModal(); progAfter(d.scope);
+  },
+  progReset() {
+    const d = ui.progEdit, e = scopeObj(d.scope).exercises[d.ei];
+    delete e.prog;
+    closeModal(); progAfter(d.scope);
   },
   restAdj(el) { if (!rest) return; rest.end += (+el.dataset.d) * 1000; rest.total = Math.max(rest.total, Math.ceil((rest.end - Date.now()) / 1000)); keepRest(); tickRest(); },
   restSkip() { stopRest(); },

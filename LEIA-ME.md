@@ -7,6 +7,7 @@ Os dados ficam salvos só no aparelho (use **Perfil → Configurações → Expo
 ## O que tem
 
 - **Treino ao vivo:** kg × reps por série, coluna "Anterior" com o último treino, marcar série como feita, tipos de série (aquecimento, drop set, até a falha), observações, cronômetro do treino.
+- **Sugestão de carga:** faixa de reps por exercício (ex.: 4 a 6 reps, sobe 5 kg); a meta de hoje aparece nos campos e o número fica verde quando você supera a última vez.
 - **Timer de descanso automático** ao marcar uma série (−15 s, +15 s, pular, som e vibração), configurável por exercício.
 - **Aviso de recorde na hora:** maior peso, melhor 1RM estimado, maior volume na série, mais repetições.
 - **Aquecimento automático** (40/60/80% da série de trabalho) e **calculadora de anilhas**.
