@@ -1,4 +1,4 @@
-// Testes da regra de progressão dupla (progressao.js). Rodar: node --test tests/
+// Testes da regra de progressão dupla (progressao.js). Rodar: node --test "tests/*.test.js"
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const P = require('../progressao.js');

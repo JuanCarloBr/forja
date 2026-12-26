@@ -268,7 +268,8 @@ function progLabel(p) {
 }
 // Janela para editar a faixa de um exercício (ui.progEdit é a cópia em edição).
 function progView() {
-  const d = ui.progEdit, e = scopeObj(d.scope).exercises[d.ei];
+  const d = ui.progEdit, o = scopeObj(d.scope), e = o && o.exercises[d.ei];
+  if (!e) return sheetHead('Faixa de repetições') + '<p class="pad muted">Este treino foi encerrado.</p>';
   const step = (k, label, v) => `<div class="trow"><span class="grow">${label}</span><div class="stepper">
     <button class="icon-btn" data-a="progStep" data-k="${k}" data-d="-1" aria-label="${label}: menos">−</button><b class="num">${v}</b>
     <button class="icon-btn" data-a="progStep" data-k="${k}" data-d="1" aria-label="${label}: mais">+</button></div></div>`;
@@ -703,7 +704,8 @@ function exerciseCard(e, ei, scope) {
     const t = p && PROG ? PROG.progTarget(p, allTop, prog) : p;
     const phW = t && t.w ? inW(t.w) : (ex.kind === 'reps' ? '' : '0');
     const phR = t && t.r ? t.r : '0';
-    const up = p && PROG ? PROG.progUp(s, p) : { w: false, r: false };
+    // carga em branco conta como a carga da meta (é o que entra ao tocar no ✓)
+    const up = p && PROG ? PROG.progUp({ w: s.w ?? (t ? t.w : null), r: s.r }, p) : { w: false, r: false };
     const pr = s.pr && s.pr.length ? `<span class="prb" title="Recorde">${icon('trophy')}</span>` : '';
     return `<div class="swipe"><button class="swipe-del" data-a="delSet" data-scope="${scope}" data-e="${ei}" data-s="${si}" tabindex="-1">${icon('trash')} Remover</button>
     <div class="setrow ${s.done ? 'done' : ''}" data-e="${ei}" data-s="${si}">
@@ -809,7 +811,7 @@ function routineChanges(w, r) {
     const k = seen[e.exId] = (seen[e.exId] || 0) + 1;
     const re = r.exercises.filter(x => x.exId === e.exId)[k - 1];
     if (re && re.sets.length !== e.sets.length) out.push({ kind: 'mod', text: `${EX(e.exId).name}: ${re.sets.length} → ${e.sets.length} séries` });
-    if (re && JSON.stringify(re.prog || null) !== JSON.stringify(e.prog || null)) out.push({ kind: 'mod', text: `${EX(e.exId).name}: faixa ${progLabel(progOf(e))}` });
+    if (re && JSON.stringify(progOf(re)) !== JSON.stringify(progOf(e))) out.push({ kind: 'mod', text: `${EX(e.exId).name}: faixa ${progLabel(progOf(e))}` });
   }
   const same = w.exercises.filter(e => cr[e.exId]).map(e => e.exId).join();
   const orig = r.exercises.filter(e => cw[e.exId]).map(e => e.exId).join();
@@ -1350,7 +1352,7 @@ const A = {
     const items = [
       { label: 'Adicionar séries de aquecimento', fn: () => { closeModal(); addWarmups(e, scopeCtx(scope)); after(); } },
       { label: 'Calculadora de anilhas', fn: () => { closeModal(); const ws = e.sets.find(s => working(s) && s.w) || lastSetsFor(e.exId, scopeCtx(scope)).find(s => working(s) && s.w); ui.plateKg = ws ? ws.w : 0; openModal(() => plateView(ui.plateKg)); } },
-      { label: 'Trocar exercício', fn: () => { closeModal(); openPicker(ids => { if (ids[0]) { e.exId = ids[0]; delete e.prog; e.sets.forEach(s => { s.pr = []; }); after(); } }); } }
+      { label: 'Trocar exercício', fn: () => { closeModal(); openPicker(ids => { if (ids[0]) { if (ids[0] !== e.exId) delete e.prog; e.exId = ids[0]; e.sets.forEach(s => { s.pr = []; }); after(); } }); } }
     ];
     if (ei > 0) items.push({ label: 'Mover para cima', fn: () => { closeModal(); o.exercises.splice(ei - 1, 0, o.exercises.splice(ei, 1)[0]); after(); } });
     if (ei < o.exercises.length - 1) items.push({ label: 'Mover para baixo', fn: () => { closeModal(); o.exercises.splice(ei + 1, 0, o.exercises.splice(ei, 1)[0]); after(); } });
@@ -1381,12 +1383,14 @@ const A = {
   },
   progInc(el) { ui.progEdit.inc = +el.dataset.v; rerenderTopModal(); },
   progSave() {
-    const d = ui.progEdit, e = scopeObj(d.scope).exercises[d.ei];
+    const d = ui.progEdit, o = scopeObj(d.scope), e = o && o.exercises[d.ei];
+    if (!e) { closeModal(); return; }
     e.prog = { min: d.min, max: d.max, inc: d.inc };
     closeModal(); progAfter(d.scope);
   },
   progReset() {
-    const d = ui.progEdit, e = scopeObj(d.scope).exercises[d.ei];
+    const d = ui.progEdit, o = scopeObj(d.scope), e = o && o.exercises[d.ei];
+    if (!e) { closeModal(); return; }
     delete e.prog;
     closeModal(); progAfter(d.scope);
   },
@@ -1531,7 +1535,8 @@ document.addEventListener('input', e => {
         // verde ao superar a última vez, atualizado enquanto digita
         const row = el.closest('.setrow');
         if (row && PROG) {
-          const u = PROG.progUp(s, p);
+          const pg = progOf(e2), t = PROG.progTarget(p, PROG.progAllTop(lastSetsFor(e2.exId, ctxOf(S.active)), pg), pg);
+          const u = PROG.progUp({ w: s.w ?? (t ? t.w : null), r: s.r }, p);
           row.querySelector('[data-f="w"]').classList.toggle('up', u.w);
           row.querySelector('[data-f="r"]').classList.toggle('up', u.r);
         }
