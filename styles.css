@@ -465,3 +465,14 @@ body.dragging-ex .excard:not(.dragging) { transition: transform .15s; }
 .chips.wrap { flex-wrap: wrap; overflow: visible; padding: 10px 0 0; }
 /* chips da janela da faixa: alvo de toque de 44px */
 .chips.wrap .chip { min-height: 44px; }
+
+/* Ajustes de leitura e de iPhone */
+/* gráficos: 13 unidades num SVG de 320 = pelo menos 12px reais num celular de 375px */
+.chart .axis { font-size: 13px; }
+/* em telas maiores o desenho cresce junto; reduz para o texto não ficar gigante */
+@media (min-width: 480px) { .chart .axis { font-size: 10px; } }
+/* app instalado no iPhone: a barra do treino para abaixo do relógio, e a faixa de cima fica preta */
+.whead { top: env(safe-area-inset-top, 0px); }
+.whead::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: env(safe-area-inset-top, 0px); background: var(--bg); }
+/* alvos de toque de 44px */
+.restlink, .chip, .btn.small, .seg button { min-height: 44px; }

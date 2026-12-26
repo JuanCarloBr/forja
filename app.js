@@ -580,7 +580,7 @@ function barChart(items, fmt) {
     const last = i === items.length - 1;
     return `<g><title>${esc(it.label)}: ${esc(fmt(it.value))}</title>
       <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${(bw * 0.64).toFixed(1)}" height="${Math.max(h, it.value ? 2 : 0).toFixed(1)}" rx="4" class="${last ? 'bar on' : 'bar'}"/>
-      ${i % 2 === 1 || items.length <= 6 ? `<text x="${(x + bw * 0.32).toFixed(1)}" y="${H - 4}" class="axis" text-anchor="middle">${esc(it.label)}</text>` : ''}</g>`;
+      ${i % 2 === 1 || items.length <= 6 ? `<text x="${Math.min(x + bw * 0.32, W - 18).toFixed(1)}" y="${H - 4}" class="axis" text-anchor="middle">${esc(it.label)}</text>` : ''}</g>`;
   }).join('');
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico de barras">
     <line x1="0" x2="${W}" y1="${H - pad}" y2="${H - pad}" class="grid"/>
@@ -589,7 +589,7 @@ function barChart(items, fmt) {
 
 function lineChart(points, fmt) {
   if (points.length < 2) return '<p class="muted pad">Treine mais vezes para ver o gráfico.</p>';
-  const W = 320, H = 160, px = 8, top = 18, bottom = 34;
+  const W = 320, H = 164, px = 8, top = 22, bottom = 36;
   const xs = points.map(p => p.x), ys = points.map(p => p.y);
   const x0 = Math.min(...xs), x1 = Math.max(...xs);
   let y0 = Math.min(...ys), y1 = Math.max(...ys);
@@ -601,7 +601,7 @@ function lineChart(points, fmt) {
   const dots = points.map((p, i) => `<circle cx="${sx(p.x).toFixed(1)}" cy="${sy(p.y).toFixed(1)}" r="${i === points.length - 1 ? 4.5 : 3}" class="dot${i === points.length - 1 ? ' last' : ''}"><title>${fmtDate(p.x, { day: 'numeric', month: 'short' })}: ${esc(fmt(p.y))}</title></circle>`).join('');
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico de linha">
     <text x="2" y="12" class="axis">${esc(fmt(y1))}</text>
-    <text x="2" y="${H - bottom + 13}" class="axis">${esc(fmt(y0))}</text>
+    <text x="2" y="${H - bottom + 16}" class="axis">${esc(fmt(y0))}</text>
     <path d="${area}" class="area"/><path d="${d}" class="line"/>${dots}
     <text x="${px}" y="${H - 3}" class="axis">${fmtDate(x0, { day: 'numeric', month: 'short' })}</text>
     <text x="${W - px}" y="${H - 3}" class="axis" text-anchor="end">${fmtDate(x1, { day: 'numeric', month: 'short' })}</text></svg>`;
