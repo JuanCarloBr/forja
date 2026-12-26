@@ -875,7 +875,8 @@ function openSummary(done, updated) {
   ui.summary = info;
   const names = ids => ids.map(id => `<li>${esc(EX(id).name)}</li>`).join('');
   const signed = v => (v > 0 ? '+' : v < 0 ? '−' : '') + fmtNum(Math.abs(v), 1);
-  const delta = (label, v, suffix) => v === null ? '' : `<div><dt>${label}</dt><dd class="num ${v > 0 ? 'up' : ''}">${signed(v)}${suffix}</dd></div>`;
+  // sem mudança aparece "igual" (um "0" sozinho parecia "zero séries")
+  const delta = (label, v, suffix) => v === null ? '' : `<div><dt>${label}</dt><dd class="num ${v > 0 ? 'up' : ''}">${v === 0 ? 'igual' : signed(v) + suffix}</dd></div>`;
   openModal(() => {
     // Oferece guardar uma cópia agora (só some se o backup é de menos de 12 horas atrás)
     const askBackup = Date.now() - (S.lastBackup || 0) > 12 * 3600 * 1000;
