@@ -638,3 +638,10 @@ body.in-workout:has(#restbar:not([hidden])) #toast-root { bottom: calc(186px + v
 /* cópia na nuvem: passo a passo para criar a chave */
 .nuvem-passos { margin: 0; padding-left: 22px; }
 .nuvem-passos li { margin: 0 0 10px; line-height: 1.45; }
+
+/* tendência do peso: média de 7 dias, ritmo, objetivo e avaliação */
+.peso-media, .peso-ritmo { margin: 8px 0 0; font-size: 15px; }
+.peso-media b { font-size: 18px; }
+.peso-ritmo { color: var(--muted); }
+.peso-aval { margin: 10px 0 0; font-size: 15px; line-height: 1.45; }
+.peso-aval.up { color: var(--up); }

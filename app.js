@@ -16,7 +16,7 @@ const fmtNum = (v, d = 1) => Number(v || 0).toLocaleString('pt-BR', { maximumFra
 const STORE_KEY = 'forja.v1';
 function defaultState() {
   return {
-    settings: { unit: 'kg', rest: 90, bar: 20, sound: true, keepAwake: true },
+    settings: { unit: 'kg', rest: 90, bar: 20, sound: true, keepAwake: true, objetivo: null },
     customExercises: [], routines: [], workouts: [], body: [], active: null
   };
 }
@@ -730,12 +730,39 @@ function muscleSets() {
   </section>`;
 }
 
+const PESO_FRASES = {
+  ganhar: { bom: 'Bom ritmo para ganhar músculo com pouca gordura.', rapido: 'Subindo rápido: parte pode ser gordura. Diminua um pouco as calorias.',
+    lento: 'Subindo devagar: aumente um pouco as calorias.', contrario: 'Seu peso está caindo. Para ganhar, coma mais.' },
+  perder: { bom: 'Bom ritmo para perder gordura sem perder músculo.', rapido: 'Caindo rápido: pode perder músculo. Coma um pouco mais.',
+    lento: 'Caindo devagar: reduza um pouco as calorias.', contrario: 'Seu peso está subindo. Para perder, coma menos.' },
+  manter: { bom: 'Peso estável.', fora: 'Seu peso está mudando: ajuste as calorias.' }
+};
+// "+0,3" / "−0,3"; o que arredonda para zero sai sem sinal
+function comSinal(v) {
+  const n = round1(Math.abs(v));
+  return (n ? (v > 0 ? '+' : '−') : '') + n.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+}
+// média, ritmo e avaliação do peso (regra em peso.js)
+function pesoTendencia(media) {
+  const P = window.Peso, obj = S.settings.objetivo, r = P.ritmo(S.body, Date.now());
+  const nivel = obj && r ? P.avaliar(r.pctSemana, obj) : null;
+  const frase = !obj ? 'Escolha seu objetivo para ver se o ritmo está bom.' : nivel ? PESO_FRASES[obj][nivel] : '';
+  const ult = media[media.length - 1];
+  return `${ult ? `<p class="peso-media">Média de 7 dias: <b class="num">${fmtNum(round1(toDisp(ult.media)))} ${unit()}</b></p>` : ''}
+    <p class="peso-ritmo">${r ? `Ritmo: ${comSinal(toDisp(r.kgSemana))} ${unit()} por semana (${comSinal(r.pctSemana)}% do peso)`
+      : 'Registre o peso algumas vezes por semana, por 2 semanas, para ver o ritmo.'}</p>
+    <div class="seg">${[['ganhar', 'Ganhar'], ['manter', 'Manter'], ['perder', 'Perder']].map(([k, l]) => `<button class="${k === obj ? 'on' : ''}" data-a="objetivo" data-v="${k}">${l}</button>`).join('')}</div>
+    ${frase ? `<p class="peso-aval${nivel === 'bom' ? ' up' : ''}">${frase}</p>` : ''}`;
+}
+
 function bodySection() {
   const pts = S.body.slice().sort((a, b) => a.t - b.t);
   const last = pts[pts.length - 1];
+  const media = window.Peso ? window.Peso.media7(S.body) : null; // sem peso.js o cartão fica só com os registros
   return `<section class="card">
     <div class="card-title"><b>Peso corporal</b>${last ? `<span class="muted">Atual: <b class="fg">${fmtW(last.kg)} ${unit()}</b></span>` : ''}</div>
-    ${lineChart(pts.map(p => ({ x: p.t, y: round1(toDisp(p.kg)) })), v => fmtNum(v) + ' ' + unit())}
+    ${lineChart((media || pts).map(p => ({ x: p.t, y: round1(toDisp(media ? p.media : p.kg)) })), v => fmtNum(v) + ' ' + unit())}
+    ${media ? pesoTendencia(media) : ''}
     <div class="row gap">
       <input class="input grow" inputmode="decimal" placeholder="Peso hoje (${unit()})" data-f="bodyw" id="bodyw">
       <button class="btn" data-a="addBody">Registrar</button>
@@ -1736,6 +1763,7 @@ const A = {
     S.body = S.body.filter(b => b.t !== t); S.body.push({ t, kg: fromDisp(v) });
     save(); render(); toast('Peso registrado');
   },
+  objetivo(el) { S.settings.objetivo = el.dataset.v; save(); render(); },
   delBody(el) { const t = +el.dataset.t; S.body = S.body.filter(b => b.t !== t); save(); render(); },
   settings() { openModal(settingsView); },
   setUnit(el) { S.settings.unit = el.dataset.u; save(); render(); },
