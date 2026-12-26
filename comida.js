@@ -83,10 +83,12 @@
   }
 
   /* ---------- busca ---------- */
+  // Palavra sem o final de masculino, feminino e plural: "grelhado" acha "grelhada", "ovos" acha "ovo".
+  const raiz = t => (t.length >= 4 ? t.replace(/(?:a|o)s?$|s$/, '') : t);
   // Todas as palavras têm que aparecer. Ordem: nome começa com a 1ª palavra, depois alguma palavra
   // começa com ela, depois o resto; no empate, os alimentos do usuário vêm antes dos da tabela.
   function buscar(lista, q, limite) {
-    const toks = norm(q).split(/[\s,]+/).filter(Boolean);
+    const toks = norm(q).split(/[\s,]+/).filter(Boolean).map(raiz);
     if (!toks.length) return [];
     const first = toks[0];
     const wordStart = new RegExp('(^|[\\s,(/-])' + first.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));

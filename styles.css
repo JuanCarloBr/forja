@@ -465,3 +465,57 @@ body.dragging-ex .excard:not(.dragging) { transition: transform .15s; }
 .chips.wrap { flex-wrap: wrap; overflow: visible; padding: 10px 0 0; }
 /* chips da janela da faixa: alvo de toque de 44px */
 .chips.wrap .chip { min-height: 44px; }
+
+/* Alimentação com calorias e macros (aba Comida) */
+/* cinco abas na barra: o rótulo encolhe um pouco nas telas bem estreitas */
+@media (max-width: 360px) { .tab { font-size: 11px; } }
+
+/* troca de dia */
+.daynav { display: flex; align-items: center; gap: 4px; margin: -6px 0 12px; }
+.daynav .grow { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.daynav b { font-size: 17px; font-weight: 700; line-height: 1.3; }
+.daynav .linkbtn { font-size: 14px; }
+
+/* total do dia: o número grande é o centro, como a carga no treino */
+.ctot { padding: 16px 16px 18px; }
+.ctot-top { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+.ctot-kcal { font-size: 46px; line-height: 1; }
+.ctot-top .muted { font-size: 15px; }
+.ctot .track { background: var(--surface-3); margin-top: 8px; }
+.ctot-top + .track { height: 10px; margin-top: 12px; }
+.ctot-mac { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.ctot-mac span { display: block; font-size: 13px; color: var(--muted); }
+.ctot-mac b { display: block; font-size: 21px; line-height: 1.2; margin-top: 2px; white-space: nowrap; }
+.ctot-mac b small { font-size: 13px; font-weight: 600; font-stretch: 100%; color: var(--muted); }
+.ctot-de { display: block; font-size: 13px; color: var(--muted); }
+.ctot-mac b.up { color: var(--up); } /* bateu a meta de proteína */
+.ctot-mac .track { height: 6px; }
+.ctot-hint { display: block; margin-top: 8px; font-size: 15px; }
+
+/* refeições em linhas, como num caderno: nome e kcal; embaixo gramas e P, C, G em colunas */
+.meal-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 28px 0 8px; }
+.meal-head .sec { margin: 0; }
+.meal-head .num { font-size: 18px; }
+.meal-head small { font-size: 13px; font-weight: 600; font-stretch: 100%; color: var(--muted); }
+.flist { border-top: 1px solid var(--line); }
+.frow { display: grid; grid-template-columns: minmax(0, 1fr) 64px; gap: 4px 12px; align-items: baseline; width: 100%; text-align: left; padding: 11px 2px; border-bottom: 1px solid var(--line); min-height: 64px; transition: background .12s; }
+.frow:active { background: var(--surface); }
+.frow-name { font-weight: 600; line-height: 1.3; }
+.frow-kcal { font-size: 20px; line-height: 1.2; text-align: right; }
+.frow-mac { display: grid; grid-template-columns: minmax(0, 1.2fr) repeat(3, minmax(0, 1fr)); gap: 6px; font-size: 15px; }
+.frow-mac i { font-style: normal; font-weight: 600; font-stretch: 100%; color: var(--muted); margin-right: 4px; }
+.frow-un { font-size: 13px; color: var(--muted); text-align: right; }
+.sheet .frow { padding-left: 16px; padding-right: 16px; }
+.flist-h { margin: 0; padding: 16px 16px 8px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.meal-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.meal-actions .restlink { min-height: 44px; padding: 0 16px; }
+
+/* janela de adicionar e de editar a quantidade */
+.fsel b { display: block; font-size: 18px; font-weight: 750; line-height: 1.3; }
+.fsel small { display: block; font-size: 14px; margin-top: 2px; }
+.cell.qty { height: 58px; font-size: 32px; }
+#foodvals.facts { margin: 0; }
+
+/* configurações da comida e meus alimentos */
+.cfg-t { display: block; font-size: 17px; font-weight: 700; margin-bottom: 2px; }
+.nf-modo .seg { margin-top: 8px; }

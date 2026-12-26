@@ -99,6 +99,20 @@ test('busca: começo do nome primeiro, depois começo de palavra; meus alimentos
   assert.deepEqual(C.buscar(base, 'banana', 2).map(a => a.ref), ['m:x', 't:2']);
 });
 
+test('busca não liga para masculino, feminino e plural (como os nomes da TACO)', () => {
+  const base = [
+    { ref: 't:1', nome: 'Frango, asa, com pele, assada' },
+    { ref: 't:2', nome: 'Ovo, de galinha, inteiro, cozido/10minutos' },
+    { ref: 't:3', nome: 'Ovo, de galinha, clara, cozida/10minutos' },
+    { ref: 't:4', nome: 'Arroz, integral, cru' },
+    { ref: 't:5', nome: 'Banana, prata, crua' }
+  ];
+  assert.deepEqual(C.buscar(base, 'frango assado').map(a => a.ref), ['t:1']);
+  assert.deepEqual(C.buscar(base, 'ovos cozidos').map(a => a.ref), ['t:3', 't:2']);
+  assert.deepEqual(C.buscar(base, 'arroz crua').map(a => a.ref), ['t:4']);
+  assert.deepEqual(C.buscar(base, 'banana cru').map(a => a.ref), ['t:5']);
+});
+
 test('mais usados recentemente: mais vezes primeiro, empate pelo mais recente, com a última quantidade', () => {
   const dias = {
     '2026-12-23': { almoco: [item(ARROZ, 100, 'a1'), item(FEIJAO, 80, 'f1')] },
