@@ -566,8 +566,8 @@ body.in-workout:has(#restbar:not([hidden])) #toast-root { bottom: calc(186px + v
 .evo-grande { margin-bottom: 14px; }
 .evo-grande img { display: block; width: 100%; height: auto; max-height: 75vh; object-fit: contain; background: var(--bg); border-radius: var(--r-sm); }
 /* Alimentação com calorias e macros (aba Comida) */
-/* cinco abas na barra: o rótulo encolhe um pouco nas telas bem estreitas */
-@media (max-width: 360px) { .tab { font-size: 11px; } }
+/* cinco abas na barra: 12px cabe até 360px; só nas telas de 320px o rótulo encolhe um pouco */
+@media (max-width: 330px) { .tab { font-size: 11px; } }
 
 /* troca de dia */
 .daynav { display: flex; align-items: center; gap: 4px; margin: -6px 0 12px; }
