@@ -36,19 +36,22 @@ function load() {
   return defaultState();
 }
 let S = load();
+// Cópia na nuvem (GitHub, ver "Nuvem" mais abaixo). Fica aqui em cima porque flush() avisa a nuvem.
+const NUV = window.Nuvem || null, NUVEM_KEY = 'fit.nuvem.v1';
+const nuvem = { timers: {}, enviando: {}, mudancas: { treinos: 0, comida: 0 } };
 let saveTimer = null;
 function save() { clearTimeout(saveTimer); saveTimer = setTimeout(flush, 200); }
 let saveWarned = false;
 function flush() {
   clearTimeout(saveTimer);
   const data = JSON.stringify(S);
-  try { localStorage.setItem(STORE_KEY, data); saveWarned = false; }
+  try { localStorage.setItem(STORE_KEY, data); saveWarned = false; nuvemMudou('treinos'); }
   catch (e) {
     // Sem espaço: a cópia automática de proteção sai primeiro, para os treinos nunca deixarem de ser salvos.
     try {
       if (localStorage.getItem(STORE_KEY + '.copia-v21')) {
         localStorage.removeItem(STORE_KEY + '.copia-v21');
-        localStorage.setItem(STORE_KEY, data); saveWarned = false; return;
+        localStorage.setItem(STORE_KEY, data); saveWarned = false; nuvemMudou('treinos'); return;
       }
     } catch (e2) { /* continua sem espaço: avisa abaixo */ }
     if (!saveWarned && typeof toast === 'function') { saveWarned = true; toast('Não foi possível salvar. Verifique o espaço do aparelho e faça um backup.'); }
@@ -1364,6 +1367,7 @@ function settingsView() {
       ${ui.persisted === true ? persistLabel() : `<button class="btn small" data-a="persist">${ui.persisted === 'unsupported' ? 'Não suportado' : 'Pedir de novo'}</button>`}</div>
     ${ui.persisted === false ? '<p class="muted small">O navegador ainda não autorizou. Instale o app na tela inicial e use por alguns dias; ele tenta de novo sozinho.</p>' : ''}
     <hr>
+    <div class="trow"><span class="grow">Cópia na nuvem (GitHub)<small class="muted" id="nuvemcurto">${esc(nuvemStatus(NUV && nuvemCfg()))}</small></span><button class="btn small" data-a="nuvem">${NUV && nuvemCfg() ? 'Abrir' : 'Ligar'}</button></div>
     <button class="btn block" data-a="exportData">Exportar backup (JSON)</button>
     <label class="btn block">Importar backup<input type="file" accept="application/json,.json" hidden data-f="import"></label>
     <button class="btn block" data-a="seedDemo">Carregar dados de exemplo</button>
@@ -2156,10 +2160,10 @@ function comidaFalhou() { setTimeout(() => toast('Não foi possível salvar a al
 function saveComida() {
   if (!SC) return;
   if (comidaModo === 'idb') {
-    ComidaDados.gravar(SC).then(() => { if (comidaCanal) comidaCanal.postMessage('salvo'); }, comidaFalhou);
+    ComidaDados.gravar(SC).then(() => { if (comidaCanal) comidaCanal.postMessage('salvo'); nuvemMudou('comida'); }, comidaFalhou);
     return;
   }
-  try { localStorage.setItem(COMIDA_KEY, JSON.stringify(SC)); } catch (e) { comidaFalhou(); }
+  try { localStorage.setItem(COMIDA_KEY, JSON.stringify(SC)); nuvemMudou('comida'); } catch (e) { comidaFalhou(); }
 }
 
 // Base da busca: meus alimentos e a TACO (nome sem acento calculado uma vez só).
@@ -2543,6 +2547,211 @@ document.addEventListener('visibilitychange', () => {
   if (!(S.active && ui.workoutOpen) && !ui.modals.length) render();
 });
 
+/* ---------- Nuvem: cópia automática no GitHub da própria pessoa ---------- */
+// Repositório PRIVADO da pessoa e a chave de acesso que ela mesma criou. A chave fica só neste aparelho
+// (fora do backup). Envia sozinho: os treinos 2 s depois de salvar (fora de um treino em andamento) e a
+// comida 4 s depois da última mudança. Sem internet, espera e envia quando ela volta. Nunca troca sozinho
+// a cópia da nuvem por um aparelho vazio ou com bem menos dados. Regras e conversa com o GitHub: nuvem.js.
+function nuvemCfg() { try { return JSON.parse(localStorage.getItem(NUVEM_KEY)) || null; } catch (e) { return null; } }
+function nuvemGuardar(c) { try { if (c) localStorage.setItem(NUVEM_KEY, JSON.stringify(c)); else localStorage.removeItem(NUVEM_KEY); } catch (e) { /* sem espaço: segue */ } }
+function nuvemQtd(qual, texto) {
+  try { const d = JSON.parse(texto); return qual === 'treinos' ? (Array.isArray(d.workouts) ? d.workouts.length : null) : Object.keys(d.dias || {}).length; }
+  catch (e) { return null; }
+}
+function nuvemDados(qual) {
+  if (qual === 'treinos') return { texto: JSON.stringify(S), qtd: S.workouts.length };
+  if (!COMIDA || !SC) return null;
+  return { texto: JSON.stringify(COMIDA.exportar(SC, Date.now())), qtd: Object.keys(SC.dias).length };
+}
+function nuvemMudou(qual) {
+  const c = NUV && nuvemCfg();
+  if (!c) return;
+  nuvem.mudancas[qual]++;
+  c.pendente = c.pendente || {};
+  if (!c.pendente[qual]) { c.pendente[qual] = true; nuvemGuardar(c); }
+  clearTimeout(nuvem.timers[qual]);
+  if (qual === 'treinos' && S.active) return; // durante o treino espera ele acabar
+  nuvem.timers[qual] = setTimeout(() => nuvemEnviar(qual), qual === 'treinos' ? 2000 : 4000);
+}
+const NUVEM_AVISO = {
+  treinos: 'A nuvem tem mais treinos que este aparelho, então não enviei sozinho. Baixe da nuvem ou toque em Enviar agora.',
+  comida: 'A nuvem tem mais dias de comida que este aparelho, então não enviei a comida sozinho. Baixe da nuvem para juntar.'
+};
+// op.forcar: a pessoa escolheu trocar a cópia da nuvem; op.avisar: mostra o erro na tela.
+async function nuvemEnviar(qual, op = {}) {
+  const c = NUV && nuvemCfg();
+  if (!c || nuvem.enviando[qual]) return false;
+  const dados = nuvemDados(qual);
+  if (!dados) return false;
+  const antes = (c.enviado || {})[qual] || null, versao = nuvem.mudancas[qual];
+  const atualizar = fn => { const c2 = nuvemCfg(); if (c2 && c2.repo === c.repo && c2.token === c.token) { fn(c2); nuvemGuardar(c2); } };
+  if (!op.forcar && !NUV.podeEnviarSozinho(dados.qtd, antes ? antes.qtd : null)) {
+    atualizar(c2 => {
+      if (antes && antes.qtd) c2.avisos = Object.assign({}, c2.avisos, { [qual]: NUVEM_AVISO[qual] });
+      else if (c2.pendente) delete c2.pendente[qual]; // nada a enviar
+    });
+    nuvemRedesenhar(); return false;
+  }
+  nuvem.enviando[qual] = true; nuvemRedesenhar();
+  const cli = NUV.cliente({ repo: c.repo, token: c.token }), arq = qual + '.json';
+  const msg = (qual === 'treinos' ? 'Treinos' : 'Alimentação') + ', ' + new Date().toLocaleString('pt-BR');
+  try {
+    let sha;
+    try { sha = await cli.gravar(arq, dados.texto, antes && antes.sha, msg); }
+    catch (e) {
+      if (!e.conflito) throw e;
+      // a cópia mudou em outro aparelho: relê e confere de novo antes de gravar por cima
+      const la = await cli.ler(arq), qtdLa = la ? nuvemQtd(qual, la.texto) : null;
+      if (!op.forcar && !NUV.podeEnviarSozinho(dados.qtd, qtdLa)) {
+        if (la) atualizar(c2 => {
+          c2.enviado = Object.assign({}, c2.enviado, { [qual]: { sha: la.sha, qtd: qtdLa, t: antes && antes.t } });
+          c2.avisos = Object.assign({}, c2.avisos, { [qual]: NUVEM_AVISO[qual] });
+        });
+        return false;
+      }
+      sha = await cli.gravar(arq, dados.texto, la ? la.sha : null, msg);
+    }
+    atualizar(c2 => {
+      c2.enviado = Object.assign({}, c2.enviado, { [qual]: { sha, qtd: dados.qtd, t: Date.now() } });
+      if (c2.avisos) delete c2.avisos[qual];
+      if (c2.pendente && nuvem.mudancas[qual] === versao) delete c2.pendente[qual];
+      c2.erro = null; c2.semRede = false;
+    });
+    if (nuvem.mudancas[qual] !== versao) nuvemMudou(qual); // mudou de novo durante o envio
+    return true;
+  } catch (e) {
+    atualizar(c2 => { c2.semRede = !!e.rede; c2.erro = e.rede ? null : e.message; });
+    if (op.avisar) toast(e.message);
+    return false;
+  } finally { nuvem.enviando[qual] = false; nuvemRedesenhar(); }
+}
+// Ficou algo para enviar (app fechado, sem internet): tenta de novo.
+function nuvemRetomar() {
+  const c = NUV && nuvemCfg();
+  if (!c || !c.pendente) return;
+  for (const q of ['treinos', 'comida']) if (c.pendente[q] && !(q === 'treinos' && S.active)) nuvemEnviar(q);
+}
+addEventListener('online', nuvemRetomar);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) nuvemRetomar(); });
+function nuvemStatus(c) {
+  if (!c) return 'Desligada';
+  if (nuvem.enviando.treinos || nuvem.enviando.comida) return 'Enviando…';
+  if (c.erro) return c.erro;
+  const av = c.avisos && (c.avisos.treinos || c.avisos.comida);
+  if (av) return av;
+  const pend = c.pendente && (c.pendente.treinos || c.pendente.comida);
+  if (pend && c.semRede) return 'Sem internet. Envia sozinho quando ela voltar.';
+  const ts = Object.values(c.enviado || {}).map(x => x && x.t).filter(Boolean);
+  if (!ts.length) return pend ? 'Enviando em instantes.' : 'Ainda não enviou nada.';
+  const t = Math.max(...ts);
+  return 'Último envio: ' + fmtDate(t, { day: 'numeric', month: 'short' }) + ', ' + new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+function nuvemRedesenhar() {
+  const c = nuvemCfg();
+  for (const el of document.querySelectorAll('#nuvemstatus, #nuvemcurto')) el.textContent = nuvemStatus(c);
+}
+function nuvemView() {
+  if (!NUV) return sheetHead('Cópia na nuvem') + '<p class="pad muted">Não foi possível abrir a parte da nuvem. Feche o app e abra de novo com internet.</p>';
+  const c = nuvemCfg();
+  if (!c) return sheetHead('Cópia na nuvem') + `<div class="pad stack">
+    <p class="muted">Guarda uma cópia dos treinos e da alimentação num repositório <b class="fg">privado</b> do seu GitHub, sozinho, depois de cada treino. É grátis. As fotos não vão.</p>
+    <label class="field"><span>Repositório</span><input class="input" id="nuvemrepo" placeholder="seu-usuario/fit-training-dados" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <label class="field"><span>Chave de acesso</span><input class="input" id="nuvemchave" type="password" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <button class="btn primary block" data-a="nuvemConectar">Conectar</button>
+    <h3 class="sec">Como criar (uma vez só)</h3>
+    <ol class="nuvem-passos">
+      <li>No GitHub, crie um repositório <b class="fg">privado</b> (por exemplo, fit-training-dados).</li>
+      <li>Abra Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token.</li>
+      <li>Em Repository access, escolha <b class="fg">Only select repositories</b> e marque só esse repositório. Em Permissions → Contents, escolha <b class="fg">Read and write</b>.</li>
+      <li>Gere a chave, copie e cole aqui. Ela fica só neste aparelho e não vai no backup.</li>
+    </ol></div>`;
+  return sheetHead('Cópia na nuvem') + `<div class="pad stack">
+    <p>Conectado a <b>${esc(c.repo)}</b></p>
+    <p class="muted" id="nuvemstatus">${esc(nuvemStatus(c))}</p>
+    <button class="btn primary block" data-a="nuvemEnviarAgora">Enviar agora</button>
+    <button class="btn block" data-a="nuvemBaixar">Baixar da nuvem</button>
+    <button class="btn ghost block" data-a="nuvemDesconectar">Desconectar</button>
+    <p class="muted small">Cada envio fica no histórico do repositório: dá para voltar uma versão antiga pelo GitHub. As fotos não vão; use Exportar fotos.</p></div>`;
+}
+Object.assign(A, {
+  nuvem() { openModal(nuvemView); },
+  async nuvemConectar(el) {
+    if (!NUV) return;
+    const repo = NUV.lerRepo(($('#nuvemrepo') || {}).value), token = (($('#nuvemchave') || {}).value || '').trim();
+    if (!repo) { toast('Escreva o repositório assim: seu-usuario/nome'); return; }
+    if (!token) { toast('Cole a chave de acesso do GitHub'); return; }
+    el.disabled = true; el.textContent = 'Conectando…';
+    const volta = msg => { el.disabled = false; el.textContent = 'Conectar'; toast(msg); };
+    const cli = NUV.cliente({ repo, token });
+    let t, f;
+    try {
+      const v = await cli.verificar();
+      if (!v.privado) { volta('Esse repositório é público. Use um repositório privado para os seus dados.'); return; }
+      if (!v.podeEscrever) { volta('A chave não pode gravar nesse repositório. Dê a permissão Contents: Read and write.'); return; }
+      [t, f] = await Promise.all([cli.ler('treinos.json'), cli.ler('comida.json')]);
+    } catch (e) { volta(e.message); return; }
+    const c = { repo, token, enviado: {}, pendente: {}, avisos: {}, erro: null };
+    if (t) c.enviado.treinos = { sha: t.sha, qtd: nuvemQtd('treinos', t.texto), t: null };
+    if (f) c.enviado.comida = { sha: f.sha, qtd: nuvemQtd('comida', f.texto), t: null };
+    nuvemGuardar(c);
+    // a comida da nuvem é juntada à deste aparelho (só adiciona); depois vai de volta, junta
+    if (f && COMIDA && SC) { try { SC = COMIDA.importar(SC, JSON.parse(f.texto)).estado; } catch (e) { /* ilegível: fica a daqui */ } }
+    if (COMIDA && SC) saveComida();
+    rerenderTopModal(); toast('Nuvem conectada', 'check');
+    const local = S.workouts.length, la = t ? c.enviado.treinos.qtd : null;
+    if (!la) { if (local) nuvemEnviar('treinos', { avisar: true }); return; }
+    // a nuvem já tem treinos: a pessoa escolhe qual fica
+    menu(`A nuvem já tem ${la} ${la === 1 ? 'treino' : 'treinos'}`, [
+      { label: `Baixar da nuvem (troca os ${local} deste aparelho)`, fn: () => { closeModal(); A.nuvemBaixar(); } },
+      ...(local ? [{ label: `Enviar este aparelho (${local}) para a nuvem`, fn: () => { closeModal(); nuvemEnviar('treinos', { forcar: true, avisar: true }); } }] : []),
+      { label: 'Decidir depois', fn: () => closeModal() }
+    ]);
+  },
+  nuvemEnviarAgora() {
+    const c = NUV && nuvemCfg();
+    if (!c) return;
+    const qtd = S.workouts.length, la = c.enviado && c.enviado.treinos ? c.enviado.treinos.qtd : null;
+    const vai = async forcar => {
+      const a = await nuvemEnviar('treinos', { forcar, avisar: true }), b = await nuvemEnviar('comida', { avisar: true });
+      if (a || b) toast('Enviado para a nuvem', 'check');
+    };
+    if (la && !NUV.podeEnviarSozinho(qtd, la)) {
+      confirmBox('Enviar mesmo assim?', `A nuvem tem ${la} treinos e este aparelho tem ${qtd}. A cópia da nuvem será trocada pela deste aparelho (a anterior continua no histórico do GitHub).`, 'Enviar', () => vai(true));
+    } else vai(false);
+  },
+  async nuvemBaixar() {
+    const c = NUV && nuvemCfg();
+    if (!c) return;
+    const cli = NUV.cliente({ repo: c.repo, token: c.token });
+    let t, f;
+    try { [t, f] = await Promise.all([cli.ler('treinos.json'), cli.ler('comida.json')]); } catch (e) { toast(e.message); return; }
+    let d = null;
+    try { d = t ? JSON.parse(t.texto) : null; } catch (e) { d = null; }
+    if (d && !Array.isArray(d.workouts)) d = null;
+    if (!d && !f) { toast('A nuvem ainda não tem cópia'); return; }
+    const n = d ? d.workouts.length : 0;
+    confirmBox('Baixar da nuvem?', (d ? `Os ${S.workouts.length} treinos deste aparelho serão trocados pelos ${n} da nuvem. Dá para desfazer em Configurações. ` : '') +
+      (f ? 'A alimentação da nuvem será juntada à deste aparelho, sem apagar nada.' : ''), 'Baixar', () => {
+      if (d) { snapshotPrev(); stopRest(); ui.workoutOpen = false; applyState(d); }
+      if (f && COMIDA && SC) { try { SC = COMIDA.importar(SC, JSON.parse(f.texto)).estado; saveComida(); } catch (e) { /* ilegível: fica a daqui */ } }
+      const c2 = nuvemCfg();
+      if (c2) {
+        c2.enviado = Object.assign({}, c2.enviado);
+        if (t) c2.enviado.treinos = { sha: t.sha, qtd: n, t: (c2.enviado.treinos || {}).t || null };
+        if (f) c2.enviado.comida = { sha: f.sha, qtd: nuvemQtd('comida', f.texto), t: (c2.enviado.comida || {}).t || null };
+        c2.avisos = {}; nuvemGuardar(c2);
+      }
+      closeAllModals(); render(); toast(d ? `Baixado da nuvem: ${n} ${n === 1 ? 'treino' : 'treinos'}` : 'Alimentação baixada da nuvem', 'check');
+    });
+  },
+  nuvemDesconectar() {
+    confirmBox('Desconectar da nuvem?', 'A chave sai deste aparelho e o app para de enviar. A cópia que já está no GitHub continua lá.', 'Desconectar', () => {
+      for (const q in nuvem.timers) clearTimeout(nuvem.timers[q]);
+      nuvemGuardar(null); closeAllModals(); toast('Nuvem desconectada');
+    });
+  }
+});
+
 /* ---------- eventos ---------- */
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-a]');
@@ -2839,6 +3048,7 @@ if (S.active && S.active.rest) {
 }
 render();
 animateIn();
+setTimeout(nuvemRetomar, 3000); // envio que ficou pendente da última vez
 document.querySelectorAll('textarea.note').forEach(autoGrow);
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {

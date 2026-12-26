@@ -23,6 +23,7 @@ Os dados ficam salvos só no aparelho. Use **Perfil → Configurações → Expo
 - **Editar treinos salvos:** nome, data, duração, séries; os recordes são recalculados.
 - **Conforto:** tela ligada durante o treino, botão voltar do celular fecha janelas, Enter pula do peso para as reps e marca a série.
 - **Segurança dos dados:** lembrete de backup depois de 1 semana sem cópia, desfazer a última importação ou limpeza, pedido de armazenamento permanente.
+- **Cópia na nuvem (grátis):** em Perfil → Configurações → Cópia na nuvem, conecte um repositório **privado** do seu GitHub com uma chave de acesso só dele. O app envia treinos e alimentação sozinho depois de salvar, espera a internet quando falta, nunca troca a cópia da nuvem por um aparelho vazio e baixa tudo num celular novo. Cada envio fica no histórico do repositório. Fotos não vão.
 - kg ou lb, backup/restauração em JSON, dados de exemplo para testar.
 - Abre na hora mesmo com internet ruim: usa a cópia salva e busca atualizações em segundo plano (a versão nova aparece na abertura seguinte).
 
@@ -53,6 +54,7 @@ GitHub Pages, Netlify ou Cloudflare Pages. Depois, no celular:
 | `data.js` | Exercícios e modelos de rotina (fácil de editar) |
 | `styles.css` | Visual (tema escuro) |
 | `progressao.js`, `inicio.js`, `resumo.js`, `proxima.js`, `metas.js`, `historico.js`, `evolucao.js`, `comida.js` | Regras de cada função (sugestão de carga, próximo treino, resumo, próxima série, metas, progressão do exercício, fotos, comida), separadas para teste |
+| `nuvem.js` | Cópia na nuvem: conversa direto com a API do GitHub (sem servidor no meio) |
 | `evolucao-dados.js` | Guarda as fotos no aparelho (IndexedDB) e monta o backup delas |
 | `comida-dados.js` | Guarda a alimentação no aparelho (IndexedDB), longe do espaço dos treinos |
 | `alimentos-taco.js` | Tabela TACO (kcal e macros por 100 g) |

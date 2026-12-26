@@ -634,3 +634,7 @@ body.in-workout:has(#restbar:not([hidden])) #toast-root { bottom: calc(186px + v
 .prog .facts dd { font-size: 20px; }
 .prog dd.up { color: var(--up); } /* ganho em verde; queda fica neutra, nunca vermelha */
 .prog-tit { margin: 16px 0 2px; }
+
+/* cópia na nuvem: passo a passo para criar a chave */
+.nuvem-passos { margin: 0; padding-left: 22px; }
+.nuvem-passos li { margin: 0 0 10px; line-height: 1.45; }
