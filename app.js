@@ -2241,9 +2241,11 @@ function viewComida() {
     ${comidaTotal(COMIDA.totalDia(dia))}
     ${COMIDA.REFEICOES.map(r => mealHtml(r, dia, key, hoje)).join('')}`;
 }
+// Metas que valem hoje: com "calcular pelo meu peso" ligado, a proteína acompanha o peso registrado no Perfil.
+function metasDoDia() { return COMIDA.metasEfetivas ? COMIDA.metasEfetivas(SC, S.body, Date.now()) : SC.metas; }
 // Total do dia contra as metas: barra só onde há meta, roxa; proteína fica verde ao bater a meta.
 function comidaTotal(t) {
-  const pr = COMIDA.progresso(t, SC.metas);
+  const pr = COMIDA.progresso(t, metasDoDia());
   const bar = p => p ? `<div class="track" aria-hidden="true"><i style="width:${(p.frac * 100).toFixed(0)}%"></i></div>` : '';
   const mac = [['p', 'Proteína'], ['c', 'Carboidrato'], ['g', 'Gordura']].map(([k, nome]) => {
     const p = pr[k];
@@ -2321,12 +2323,12 @@ function foodVals() {
 
 // Configurações da comida: metas do dia, meus alimentos, exportar e importar, fonte da tabela.
 function comidaConfigView() {
-  const m = SC.metas;
+  const m = metasDoDia();
   const row = (k, nome, un) => `<div class="trow"><span class="grow">${nome}<small class="muted">${un} por dia</small></span>
-    <input class="cell num" inputmode="numeric" value="${m[k] ?? ''}" placeholder="—" data-f="cmeta" data-k="${k}" aria-label="Meta de ${nome.toLowerCase()} em ${un} por dia"></div>`;
+    <input class="cell num" inputmode="numeric" value="${m[k] ?? ''}" placeholder="—" data-f="cmeta" data-k="${k}" aria-label="Meta de ${nome.toLowerCase()} em ${un} por dia"${k === 'p' && m.pAuto ? ' disabled' : ''}></div>`;
   return sheetHead('Comida') + `<div class="pad stack">
     <div><b class="cfg-t">Metas do dia</b><p class="muted small">Deixe em branco o que você não quer acompanhar.</p>
-      ${row('kcal', 'Calorias', 'kcal')}${row('p', 'Proteína', 'g')}${row('c', 'Carboidrato', 'g')}${row('g', 'Gordura', 'g')}</div>
+      ${row('kcal', 'Calorias', 'kcal')}${row('p', 'Proteína', 'g')}${protPesoHtml(m.pAuto)}${row('c', 'Carboidrato', 'g')}${row('g', 'Gordura', 'g')}</div>
     <button class="btn block" data-a="foodMine">Meus alimentos (${SC.meus.length})</button>
     <hr>
     <button class="btn block" data-a="comidaExport">Exportar alimentação (JSON)</button>
@@ -2335,6 +2337,20 @@ function comidaConfigView() {
     <hr>
     <p class="muted small">Valores dos alimentos: Tabela Brasileira de Composição de Alimentos (TACO), 4ª edição revisada e ampliada. NEPA/Unicamp, Campinas, 2011. Valores por 100 g da parte comestível.</p>
   </div>`;
+}
+// Proteína calculada pelo peso: interruptor, gramas por kg e de onde saiu o número.
+function protPesoHtml(auto) {
+  if (!COMIDA.metasEfetivas) return '';
+  const fator = SC.metas.pFator;
+  return `<div class="trow"><span class="grow">Calcular pelo meu peso</span><button class="toggle ${fator ? 'on' : ''}" data-a="protAuto" aria-label="Calcular a proteína pelo meu peso"><i></i></button></div>
+    ${fator ? `<div class="chips wrap prot-fatores">${COMIDA.FATORES.map(v => `<button class="chip ${fator === v ? 'on' : ''}" data-a="protFator" data-v="${v.toFixed(1)}">${v.toFixed(1).replace('.', ',')} g/kg</button>`).join('')}</div>
+    <p class="small prot-txt">${auto ? `Seu peso: ${fmtW(auto.kg)} ${unit()} (${fmtDate(auto.t, { day: 'numeric', month: 'short' })}). Meta: ${metasDoDia().p} g por dia.`
+      : 'Registre seu peso em Perfil → Peso corporal para a meta acompanhar o seu peso.'}</p>` : ''}
+    <p class="muted small prot-txt">Até 1,6 g por kg já ajuda a maioria; até 2,2 g pode ajudar mais, principalmente quando você está perdendo peso.</p>`;
+}
+function protPesoSalvar(fator) {
+  SC.metas.pFator = fator;
+  saveComida(); rerenderTopModal(); comidaViewOnly();
 }
 function foodMineView() {
   const list = SC.meus.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
@@ -2374,6 +2390,8 @@ Object.assign(A, {
     ui.comidaDia = k < comidaHoje() ? k : null; render();
   },
   comidaVoltar() { ui.comidaDia = null; render(); },
+  protAuto() { if (SC) protPesoSalvar(SC.metas.pFator ? null : COMIDA.FATOR_PADRAO); },
+  protFator(el) { if (SC) protPesoSalvar(+el.dataset.v); },
   comidaConfig() { openModal(comidaConfigView); },
   foodAdd(el) { ui.food = { key: comidaKey(), meal: el.dataset.m, q: '', sel: null, gramas: 100, edit: null }; openModal(foodSheet); },
   foodPick(el) {
