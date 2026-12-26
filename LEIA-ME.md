@@ -6,18 +6,21 @@ Os dados ficam salvos só no aparelho (use **Perfil → Configurações → Expo
 
 ## O que tem
 
-- **Treino ao vivo:** kg × reps por série, coluna "Anterior" com o último treino, marcar série como feita, tipos de série (aquecimento, drop set, até a falha), observações, cronômetro do treino.
+- **Treino ao vivo:** kg × reps por série, coluna "Última vez" com o último treino desta rotina, marcar série como feita, tipos de série (aquecimento, drop set, até a falha), observações, cronômetro do treino.
 - **Sugestão de carga:** faixa de reps por exercício (ex.: 4 a 6 reps, sobe 5 kg); a meta de hoje aparece nos campos e o número fica verde quando você supera a última vez.
-- **Timer de descanso automático** ao marcar uma série (−15 s, +15 s, pular, som e vibração), configurável por exercício.
+- **Início com o próximo treino:** mostra qual rotina vem agora (segue a ordem da lista) e começa com um toque.
+- **Timer de descanso automático** ao marcar uma série (−15 s, +15 s, pular, som e vibração), configurável por exercício. Durante o descanso aparece a próxima série (exercício, carga e reps da meta) e a tela rola até ela.
+- **Resumo ao concluir:** duração, volume e séries, comparação com a última vez na mesma rotina, exercícios em que você progrediu e recordes; dá para compartilhar como imagem.
 - **Aviso de recorde na hora:** maior peso, melhor 1RM estimado, maior volume na série, mais repetições.
 - **Aquecimento automático** (40/60/80% da série de trabalho) e **calculadora de anilhas**.
 - **Rotinas:** criar, editar, duplicar, começar; modelos prontos (Push/Pull/Legs, Superior/Inferior, Corpo inteiro); ao concluir, atualizar a rotina com os novos pesos.
 - **Biblioteca com 161 exercícios** em português, busca, filtro por músculo e exercícios personalizados. 158 têm foto de alguém fazendo o movimento (início e fim, alternando na tela do exercício). Fotos: [free-exercise-db](https://github.com/yuhonas/free-exercise-db), domínio público.
+- **Metas e recordes no Perfil:** meta de carga num exercício ou de treinos por semana, com barra de progresso; lista dos recordes de cada exercício.
 - **Progresso:** gráfico das últimas 12 semanas (duração, volume, séries, treinos), calendário do mês, séries por grupo muscular, sequência de semanas, histórico e gráfico de 1RM de cada exercício, peso corporal.
 - **Meus exercícios:** crie, edite e apague exercícios próprios, inclusive no meio do treino.
 - **Editar treinos salvos:** nome, data, duração, séries; os recordes são recalculados.
 - **Conforto:** tela ligada durante o treino, botão voltar do celular fecha janelas, Enter pula do peso para as reps e marca a série.
-- **Segurança dos dados:** lembrete de backup a cada 2 semanas, desfazer a última importação ou limpeza, pedido de armazenamento permanente.
+- **Segurança dos dados:** lembrete de backup depois de 1 semana sem cópia, desfazer a última importação ou limpeza, pedido de armazenamento permanente.
 - kg ou lb, backup/restauração em JSON, dados de exemplo para testar.
 - Abre na hora mesmo com internet ruim: usa a cópia salva e busca atualizações em segundo plano (a versão nova aparece na abertura seguinte).
 
@@ -46,5 +49,7 @@ GitHub Pages, Netlify ou Cloudflare Pages. Depois, no celular:
 | `index.html` | Página do app |
 | `app.js` | Toda a lógica (telas, treino, gráficos, dados) |
 | `data.js` | Exercícios e modelos de rotina (fácil de editar) |
-| `styles.css` | Visual (tema escuro, com claro automático) |
+| `styles.css` | Visual (tema escuro) |
+| `progressao.js`, `inicio.js`, `resumo.js`, `proxima.js`, `metas.js` | Regras de cada função (sugestão de carga, próximo treino, resumo, próxima série, metas), separadas para teste |
+| `tests/` | Testes dessas regras: `node --test "tests/*.test.js"` |
 | `sw.js`, `manifest.webmanifest`, `icon*` | Instalação e funcionamento offline |
